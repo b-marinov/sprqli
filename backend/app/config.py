@@ -1,0 +1,43 @@
+import os
+from dataclasses import dataclass, field
+
+
+def _env_bool(name: str, default: bool) -> bool:
+    raw = os.environ.get(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in ("1", "true", "yes", "on")
+
+
+@dataclass
+class Settings:
+    database_url: str = field(
+        default_factory=lambda: os.environ.get("DATABASE_URL", "sqlite:///./spira_li.db")
+    )
+    # Salt for hashing reporter IPs. Set a real secret in production.
+    ip_hash_salt: str = field(
+        default_factory=lambda: os.environ.get("IP_HASH_SALT", "dev-salt-change-me")
+    )
+    # Minimum minutes between crowd reports from the same IP.
+    report_rate_limit_minutes: int = field(
+        default_factory=lambda: int(os.environ.get("REPORT_RATE_LIMIT_MINUTES", "10"))
+    )
+    # Crowd reports newer than this count as "nearby reports right now".
+    report_window_minutes: int = field(
+        default_factory=lambda: int(os.environ.get("REPORT_WINDOW_MINUTES", "60"))
+    )
+    # Scraping is OFF by default: enable only after verifying the provider's
+    # robots.txt / terms of use allow automated retrieval (see README, Phase 0).
+    scrape_enabled: bool = field(default_factory=lambda: _env_bool("SCRAPE_ENABLED", False))
+    scrape_interval_minutes: int = field(
+        default_factory=lambda: int(os.environ.get("SCRAPE_INTERVAL_MINUTES", "120"))
+    )
+    evn_planned_outages_url: str = field(
+        default_factory=lambda: os.environ.get(
+            "EVN_PLANNED_OUTAGES_URL",
+            "https://www.elyug.bg/prekasvaniya/planirani-prekasvaniya",
+        )
+    )
+
+
+settings = Settings()
