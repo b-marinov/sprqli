@@ -1,5 +1,5 @@
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -8,13 +8,17 @@ from sqlalchemy.orm import Session
 
 from .config import settings
 from .db import get_db, init_db
+from .geo import locate, nearest_place, round_coord
 from .matching import find_planned_outage
-from .models import UserReport
+from .models import PlannedOutage, UserReport
 from .normalize import normalize_text, strip_type_words
 from .providers import PROVIDERS, provider_for_city
 from .rate_limit import client_ip, hash_ip, is_rate_limited
 from .schemas import (
     CheckResponse,
+    MapOutage,
+    MapReport,
+    MapResponse,
     NearbyReportsOut,
     PlannedOutageOut,
     ReportIn,
@@ -46,8 +50,6 @@ app.add_middleware(
 
 
 def _nearby_reports(db: Session, city: str, area: str | None, now: datetime) -> NearbyReportsOut:
-    from datetime import timedelta
-
     cutoff = now - timedelta(minutes=settings.report_window_minutes)
     reports = db.scalars(
         select(UserReport).where(UserReport.reported_at >= cutoff)
@@ -107,19 +109,91 @@ def report(payload: ReportIn, request: Request, db: Session = Depends(get_db)):
             status_code=429,
             detail=f"Само 1 сигнал на {settings.report_rate_limit_minutes} минути.",
         )
+    city = (payload.city or "").strip()
+    area = (payload.area or "").strip() or None
+    lat = lng = None
+    if payload.lat is not None and payload.lng is not None:
+        # Coarsen to ~100 m before anything touches the DB (privacy).
+        lat, lng = round_coord(payload.lat), round_coord(payload.lng)
+        if not city:
+            place = nearest_place(lat, lng)
+            if place is None:
+                raise HTTPException(
+                    status_code=422,
+                    detail="Локацията е извън познатите райони — подай град ръчно.",
+                )
+            city = place.city
+            area = area or place.area
+
     db.add(
         UserReport(
-            city=payload.city.strip(),
-            area=(payload.area or "").strip() or None,
-            lat=payload.lat,
-            lng=payload.lng,
+            city=city,
+            area=area,
+            lat=lat,
+            lng=lng,
             reported_at=now,
             ip_hash=ip_hash,
         )
     )
     db.commit()
-    nearby = _nearby_reports(db, payload.city, payload.area, now)
-    return ReportResponse(ok=True, reports_nearby_last_hour=nearby.count)
+    nearby = _nearby_reports(db, city, area, now)
+    return ReportResponse(
+        ok=True, reports_nearby_last_hour=nearby.count, city=city, area=area
+    )
+
+
+@app.get("/map", response_model=MapResponse)
+def outage_map(db: Session = Depends(get_db)):
+    """Everything the live map needs: planned-outage zones (circles at the
+    gazetteer centroid of the announced city/quarter) and recent crowd
+    reports (points). Frontend polls this every ~30s."""
+    now = datetime.now()
+
+    outages: list[MapOutage] = []
+    for o in db.scalars(
+        select(PlannedOutage)
+        .where(PlannedOutage.end_time >= now)
+        .order_by(PlannedOutage.start_time)
+    ):
+        place = locate(o.city, o.area_text)
+        if place is None:
+            continue  # not in the gazetteer yet — shown in /check but not on the map
+        outages.append(
+            MapOutage(
+                id=o.id,
+                provider=o.provider,
+                city=o.city,
+                area_text=o.area_text,
+                start=o.start_time,
+                end=o.end_time,
+                reason=o.reason,
+                status="active" if o.start_time <= now else "upcoming",
+                lat=place.lat,
+                lng=place.lng,
+                radius_m=place.radius_m,
+            )
+        )
+
+    cutoff = now - timedelta(minutes=settings.report_window_minutes)
+    reports: list[MapReport] = []
+    for r in db.scalars(select(UserReport).where(UserReport.reported_at >= cutoff)):
+        if r.lat is not None and r.lng is not None:
+            lat, lng, source = r.lat, r.lng, "gps"
+        else:
+            place = locate(r.city, r.area)
+            if place is None:
+                continue
+            lat, lng, source = place.lat, place.lng, "area"
+        reports.append(
+            MapReport(
+                lat=lat,
+                lng=lng,
+                minutes_ago=max(0, int((now - r.reported_at).total_seconds() // 60)),
+                location_source=source,
+            )
+        )
+
+    return MapResponse(outages=outages, reports=reports, generated_at=now)
 
 
 @app.get("/providers")

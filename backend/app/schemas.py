@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class PlannedOutageOut(BaseModel):
@@ -25,12 +25,52 @@ class CheckResponse(BaseModel):
 
 
 class ReportIn(BaseModel):
-    city: str = Field(min_length=1, max_length=100)
+    # City may be omitted for GPS-based reports: it is then inferred from
+    # the nearest gazetteer place (see POST /report).
+    city: str | None = Field(default=None, max_length=100)
     area: str | None = Field(default=None, max_length=200)
     lat: float | None = Field(default=None, ge=-90, le=90)
     lng: float | None = Field(default=None, ge=-180, le=180)
+
+    @model_validator(mode="after")
+    def _require_city_or_coords(self):
+        has_coords = self.lat is not None and self.lng is not None
+        if not (self.city and self.city.strip()) and not has_coords:
+            raise ValueError("Подай city или GPS координати (lat + lng).")
+        return self
 
 
 class ReportResponse(BaseModel):
     ok: bool
     reports_nearby_last_hour: int
+    city: str | None = None
+    area: str | None = None
+
+
+class MapOutage(BaseModel):
+    id: int
+    provider: str
+    city: str
+    area_text: str
+    start: datetime
+    end: datetime
+    reason: str | None = None
+    status: str  # 'active' = happening now, 'upcoming' = announced for later
+    lat: float
+    lng: float
+    radius_m: int
+
+
+class MapReport(BaseModel):
+    lat: float
+    lng: float
+    minutes_ago: int
+    # 'gps' = reporter shared coordinates; 'area' = placed at the centroid
+    # of the reported city/quarter
+    location_source: str
+
+
+class MapResponse(BaseModel):
+    outages: list[MapOutage]
+    reports: list[MapReport]
+    generated_at: datetime

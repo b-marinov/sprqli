@@ -1,0 +1,68 @@
+from datetime import datetime, timedelta
+
+from app.db import SessionLocal
+from app.models import PlannedOutage
+
+
+def _seed_outage(city, area_text, start, end):
+    db = SessionLocal()
+    try:
+        db.add(
+            PlannedOutage(
+                provider="evn", city=city, area_text=area_text,
+                start_time=start, end_time=end, reason="ремонт", source_url=None,
+            )
+        )
+        db.commit()
+    finally:
+        db.close()
+
+
+def test_map_outage_zones_with_status(client):
+    now = datetime.now()
+    _seed_outage("гр. Пловдив", "кв. Тракия, ул. „Съединение“",
+                 now - timedelta(hours=1), now + timedelta(hours=3))
+    _seed_outage("гр. Асеновград", "ул. „Васил Левски“",
+                 now + timedelta(days=1), now + timedelta(days=1, hours=4))
+
+    data = client.get("/map").json()
+    assert len(data["outages"]) == 2
+    by_city = {o["city"]: o for o in data["outages"]}
+    active = by_city["гр. Пловдив"]
+    assert active["status"] == "active"
+    assert active["radius_m"] == 1600  # Тракия quarter zone, not whole city
+    assert by_city["гр. Асеновград"]["status"] == "upcoming"
+    assert all(o["lat"] and o["lng"] for o in data["outages"])
+
+
+def test_map_skips_unlocatable_outage(client):
+    now = datetime.now()
+    _seed_outage("гр. Лондон", "Baker Street", now, now + timedelta(hours=2))
+    assert client.get("/map").json()["outages"] == []
+
+
+def test_gps_report_infers_city_and_coarsens_coords(client):
+    r = client.post("/report", json={"lat": 42.1440001, "lng": 24.7730001})
+    assert r.status_code == 201
+    body = r.json()
+    assert body["city"] == "Пловдив"
+    assert body["area"] == "Тракия"
+
+    rep = client.get("/map").json()["reports"][0]
+    assert rep["location_source"] == "gps"
+    assert rep["lat"] == 42.144  # rounded to ~100 m
+    assert rep["lng"] == 24.773
+    assert rep["minutes_ago"] == 0
+
+
+def test_report_without_city_or_coords_rejected(client):
+    r = client.post("/report", json={"area": "Тракия"})
+    assert r.status_code == 422
+
+
+def test_area_only_report_appears_at_centroid(client):
+    r = client.post("/report", json={"city": "Пловдив", "area": "Кючук Париж"})
+    assert r.status_code == 201
+    rep = client.get("/map").json()["reports"][0]
+    assert rep["location_source"] == "area"
+    assert (round(rep["lat"], 4), round(rep["lng"], 4)) == (42.1268, 24.7326)

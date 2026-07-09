@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { checkOutage, sendReport } from "./api.js";
+import MapView from "./MapView.jsx";
 
 const STORAGE_KEY = "spira-li:last-address";
 
@@ -96,6 +97,7 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [reportMsg, setReportMsg] = useState(null);
+  const [view, setView] = useState("check");
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ city, area }));
@@ -120,7 +122,7 @@ export default function App() {
   async function handleReport() {
     setReportMsg(null);
     try {
-      const r = await sendReport(city.trim(), area.trim());
+      const r = await sendReport({ city: city.trim(), area: area.trim() });
       setReportMsg(
         `Сигналът е приет. Общо ${r.reports_nearby_last_hour} ${
           r.reports_nearby_last_hour === 1 ? "сигнал" : "сигнала"
@@ -143,7 +145,33 @@ export default function App() {
           </p>
         </header>
 
-        <form onSubmit={handleCheck} className="mt-8 space-y-3">
+        <nav className="mt-6 flex rounded-xl bg-slate-200 p-1">
+          {[
+            ["check", "🔍 Провери"],
+            ["map", "🗺️ Карта на живо"],
+          ].map(([key, label]) => (
+            <button
+              key={key}
+              onClick={() => setView(key)}
+              className={`flex-1 rounded-lg px-4 py-2 font-semibold transition ${
+                view === key ? "bg-white shadow" : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
+
+        {view === "map" && (
+          <section className="mt-6">
+            <MapView />
+          </section>
+        )}
+
+        <form
+          onSubmit={handleCheck}
+          className={`mt-6 space-y-3 ${view === "map" ? "hidden" : ""}`}
+        >
           <div className="flex gap-3">
             <input
               className="w-2/5 rounded-xl border border-slate-300 bg-white px-4 py-3 focus:border-blue-500 focus:outline-none"
@@ -168,11 +196,11 @@ export default function App() {
           </button>
         </form>
 
-        {error && (
+        {view === "check" && error && (
           <p className="mt-4 rounded-xl bg-red-100 p-3 text-sm text-red-800">{error}</p>
         )}
 
-        {result && (
+        {view === "check" && result && (
           <section className="mt-6 space-y-4">
             <ResultCard result={result} />
             <button
