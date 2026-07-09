@@ -1,0 +1,40 @@
+from datetime import datetime
+
+from sqlalchemy import DateTime, Float, Integer, Text, UniqueConstraint, func
+from sqlalchemy.orm import Mapped, mapped_column
+
+from .db import Base
+
+
+class PlannedOutage(Base):
+    __tablename__ = "planned_outages"
+    __table_args__ = (
+        UniqueConstraint(
+            "provider", "city", "area_text", "start_time", name="uq_outage_identity"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    provider: Mapped[str] = mapped_column(Text)  # 'evn' | 'electrohold' | 'energo_pro'
+    city: Mapped[str] = mapped_column(Text)
+    # Raw text of the affected streets/quarters exactly as announced.
+    area_text: Mapped[str] = mapped_column(Text)
+    start_time: Mapped[datetime] = mapped_column(DateTime)
+    end_time: Mapped[datetime] = mapped_column(DateTime)
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    source_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    scraped_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
+class UserReport(Base):
+    __tablename__ = "user_reports"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    city: Mapped[str] = mapped_column(Text)
+    area: Mapped[str | None] = mapped_column(Text, nullable=True)
+    lat: Mapped[float | None] = mapped_column(Float, nullable=True)
+    lng: Mapped[float | None] = mapped_column(Float, nullable=True)
+    reported_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    # Salted hash of the reporter IP, used only for rate limiting. Raw IPs are
+    # never stored.
+    ip_hash: Mapped[str] = mapped_column(Text)
