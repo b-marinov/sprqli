@@ -10,11 +10,11 @@ export async function checkOutage(city, area) {
   return res.json();
 }
 
-export async function sendReport(city, area) {
+export async function sendReport({ city = null, area = null, lat = null, lng = null }) {
   const res = await fetch(`${BASE}/report`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ city, area: area || null }),
+    body: JSON.stringify({ city, area: area || null, lat, lng }),
   });
   if (res.status === 429) {
     const body = await res.json().catch(() => null);
@@ -22,4 +22,31 @@ export async function sendReport(city, area) {
   }
   if (!res.ok) throw new Error(`Грешка при изпращане (${res.status})`);
   return res.json();
+}
+
+export async function getMap() {
+  const res = await fetch(`${BASE}/map`);
+  if (!res.ok) throw new Error(`Грешка при зареждане на картата (${res.status})`);
+  return res.json();
+}
+
+export function getGpsPosition() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) {
+      reject(new Error("Браузърът не поддържа геолокация."));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+      (err) =>
+        reject(
+          new Error(
+            err.code === 1
+              ? "Достъпът до локацията е отказан — разреши го или съобщи по адрес."
+              : "Локацията не можа да бъде определена."
+          )
+        ),
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 }
+    );
+  });
 }
