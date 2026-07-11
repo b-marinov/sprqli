@@ -66,6 +66,13 @@ def parse_planned_outages(
     records = _parse_blocks(blocks, source_url)
     if not records:
         records = _parse_blocks([soup.get_text(" ", strip=True)], source_url)
+    if not records:
+        # The elyug map now uses a label/table format (Област / КЕЦ / Адрес(и)
+        # / Срок / Дата(и)) instead of the sentence pattern above. Fall back to
+        # that parser so manual ingestion and scraping handle both.
+        from .elyug_map import parse_map_outages
+
+        records = parse_map_outages(html, source_url)
     return records
 
 

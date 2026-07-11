@@ -12,6 +12,8 @@ class PlannedOutageOut(BaseModel):
     end: datetime
     reason: str | None = None
     source_url: str | None = None
+    region: str | None = None
+    kec: str | None = None
 
 
 class NearbyReportsOut(BaseModel):
@@ -55,6 +57,8 @@ class MapOutage(BaseModel):
     start: datetime
     end: datetime
     reason: str | None = None
+    region: str | None = None
+    kec: str | None = None
     status: str  # 'active' = happening now, 'upcoming' = announced for later
     lat: float
     lng: float

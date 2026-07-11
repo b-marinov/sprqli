@@ -93,6 +93,8 @@ def check(
             end=outage.end_time,
             reason=outage.reason,
             source_url=outage.source_url,
+            region=outage.region,
+            kec=outage.kec,
         )
     return CheckResponse(
         planned_outage=planned,
@@ -167,6 +169,8 @@ def outage_map(db: Session = Depends(get_db)):
                 start=o.start_time,
                 end=o.end_time,
                 reason=o.reason,
+                region=o.region,
+                kec=o.kec,
                 status="active" if o.start_time <= now else "upcoming",
                 lat=place.lat,
                 lng=place.lng,

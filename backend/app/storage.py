@@ -30,6 +30,8 @@ def store_records(db: Session, records) -> int:
                 end_time=rec.end_time,
                 reason=rec.reason,
                 source_url=rec.source_url,
+                region=rec.region,
+                kec=rec.kec,
             )
         )
         added += 1

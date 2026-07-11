@@ -23,6 +23,10 @@ class PlannedOutage(Base):
     end_time: Mapped[datetime] = mapped_column(DateTime)
     reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     source_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Populated only by the elyug map/label parser (Област / КЕЦ); nullable so
+    # sentence-format records are unaffected.
+    region: Mapped[str | None] = mapped_column(Text, nullable=True)
+    kec: Mapped[str | None] = mapped_column(Text, nullable=True)
     scraped_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
