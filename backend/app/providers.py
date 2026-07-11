@@ -10,7 +10,7 @@ PROVIDERS = [
     {
         "id": "evn",
         "name": "Електроразпределение Юг (EVN)",
-        "planned_outages_url": "https://www.elyug.bg/prekasvaniya/planirani-prekasvaniya",
+        "planned_outages_url": "https://www.elyug.bg/Customers/Planned_shutdowns.aspx",
         "regions": [
             "Пловдив", "Стара Загора", "Бургас", "Пазарджик", "Хасково",
             "Сливен", "Ямбол", "Кърджали", "Смолян",

@@ -12,3 +12,7 @@ class PlannedOutageRecord:
     reason: str | None
     source_url: str | None
     raw_text: str | None = None
+    # Only the elyug map/label format carries these; the sentence parser
+    # leaves them None.
+    region: str | None = None  # Област (province), e.g. "ПЛОВДИВ"
+    kec: str | None = None  # КЕЦ (customer energy centre), e.g. "NR-PS Пловдив-Асеновград"

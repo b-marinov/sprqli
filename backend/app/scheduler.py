@@ -17,10 +17,12 @@ logger = logging.getLogger(__name__)
 
 
 def scrape_job() -> None:
-    from scraper.evn import fetch_planned_outages
+    from scraper.elyug_map import fetch_map_outages
 
     try:
-        records = fetch_planned_outages(settings.evn_planned_outages_url)
+        # elyug now serves the map/label format; fetch_map_outages GETs the
+        # page and parses it (with an ASP.NET postback fallback).
+        records = fetch_map_outages(settings.evn_planned_outages_url)
     except Exception:
         logger.exception("EVN scrape failed")
         return

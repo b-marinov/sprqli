@@ -35,7 +35,7 @@ class Settings:
     evn_planned_outages_url: str = field(
         default_factory=lambda: os.environ.get(
             "EVN_PLANNED_OUTAGES_URL",
-            "https://www.elyug.bg/prekasvaniya/planirani-prekasvaniya",
+            "https://www.elyug.bg/Customers/Planned_shutdowns.aspx",
         )
     )
 
