@@ -32,10 +32,18 @@ class Settings:
     scrape_interval_minutes: int = field(
         default_factory=lambda: int(os.environ.get("SCRAPE_INTERVAL_MINUTES", "120"))
     )
+    # Public-facing page (shown to users). The scraper actually reads the legacy
+    # per-region pages that hang off evn_shutdowns_base_url.
     evn_planned_outages_url: str = field(
         default_factory=lambda: os.environ.get(
             "EVN_PLANNED_OUTAGES_URL",
             "https://www.elyug.bg/Customers/Planned_shutdowns.aspx",
+        )
+    )
+    evn_shutdowns_base_url: str = field(
+        default_factory=lambda: os.environ.get(
+            "EVN_SHUTDOWNS_BASE_URL",
+            "https://www.elyug.bg/oldservices/ec_ep/abschaltung_bg/",
         )
     )
 

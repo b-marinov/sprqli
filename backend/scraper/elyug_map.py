@@ -1,25 +1,29 @@
-"""Parser for the elyug.bg *map/label* format of planned outages.
+"""Parser + scraper for the elyug.bg planned-outage "map" data.
 
-The interactive map on https://www.elyug.bg/Customers/Planned_shutdowns.aspx
-(a Telerik UI for ASP.NET AJAX control) shows, per clicked region, a
-label→value block:
+The public page https://www.elyug.bg/Customers/Planned_shutdowns.aspx is only a
+CMS wrapper; the actual outage list lives in an embedded legacy iframe
+(``/oldservices/ec_ep/abschaltung_bg/abschaltung.asp``) that is a plain HTML
+image-map of Bulgaria. Clicking a region navigates to a static per-region page
+``abschaltung{1..9}.asp`` (windows-1251) — one page per ЕР-Юг province:
 
-    Област                       ПЛОВДИВ
-    КЕЦ                          NR-PS Пловдив-Aсеновград
-    Адрес(и)                     ПОРАДИ ИЗВЪРШВАНЕ НА КАСТРЕНЕ ... ОТ 13.07.2026Г.
-                                 ДО 17.07.2026Г. ОТ 08:00Ч. ДО 17:00Ч. САМО В
-                                 РАБОТНИ ДНИ. С. ТОПОЛОВО, ОБЛ. ПЛОВДИВ
-    Срок на изключването от / до 08:00 - 17:00
-    Дата(и) на изключването      13.7.2026 до 17.7.2026
+    1 Бургас   2 Кърджали  3 Пазарджик  4 Пловдив     5 Сливен
+    6 Смолян   7 Стара Загора          8 Хасково      9 Ямбол
 
-This differs from the older free-text sentence format handled by
-``scraper.evn``: it is label-based, the settlement is buried in the address
-text, and the date is a *range* (or list) rather than a single day. A
-multi-day range is expanded into one record per day — skipping weekends when
-the entry says "само в работни дни".
+Each page is a flat run of ``<tr><td>label</td><td>value</td></tr>`` groups with
+the fields ``Област`` / ``КЕЦ`` / ``Адрес(и)`` / ``Срок на изключването от / до``
+/ ``Дата(и) на изключването`` (the last two labels arrive as HTML numeric
+entities, which BeautifulSoup decodes). A date is a range ``D.M.YYYY до D.M.YYYY``
+(single-day = same date twice); a multi-day range is expanded into one record per
+day, skipping weekends when the entry says "само в работни дни".
 
-``parse_map_outages`` works on either the pasted text (manual ingestion) or
-the page HTML (auto-scrape). ``fetch_map_outages`` is the live scraper.
+The address text is highly variable — a clean ``С. ТОПОЛОВО, ОБЛ. ПЛОВДИВ``, a
+plain street list, prose, or a place name with no ``с./гр.`` prefix — so we keep
+the *whole* address as ``area_text`` (that is what makes street/village
+containment matching work) and fall back ``city`` to the province when no
+settlement can be extracted, rather than dropping the entry.
+
+``parse_map_outages`` works on pasted text (manual ingestion) or page HTML.
+``fetch_map_outages`` scrapes the 9 live region pages.
 """
 
 import logging
@@ -34,6 +38,14 @@ from .base import PlannedOutageRecord
 logger = logging.getLogger(__name__)
 
 PROVIDER_ID = "evn"
+
+# User-facing source link stored on each record (the legacy .asp pages are not
+# meant to be opened directly).
+PUBLIC_PAGE_URL = "https://www.elyug.bg/Customers/Planned_shutdowns.aspx"
+# Base path of the per-region pages; the 9 region pages hang off it.
+DEFAULT_BASE_URL = "https://www.elyug.bg/oldservices/ec_ep/abschaltung_bg/"
+REGION_COUNT = 9
+PAGE_ENCODING = "windows-1251"
 
 # Field labels, in the order they appear. Each label's value is the text up to
 # the next label (or end of input). "Област" (the full word) does not collide
@@ -57,6 +69,9 @@ _DATE_RE = re.compile(r"(\d{1,2})\.(\d{1,2})\.(\d{4})")
 _SETTLEMENT_RE = re.compile(r"\b(гр|с)\.\s*([^,\d]+?)\s*,\s*обл\.", re.IGNORECASE)
 # Fallback: any "гр./с. Name" token (last one wins).
 _SETTLEMENT_FALLBACK_RE = re.compile(r"\b(гр|с)\.\s*([А-Яа-яA-Za-z][^,\.\d]*)", re.IGNORECASE)
+# Type words that may trail a fallback settlement name ("С. СТРЯМА УЛ. ..." ->
+# name "Стряма", not "Стряма Ул").
+_TRAILING_TYPE_WORDS = {"ул", "бул", "кв", "жк", "бл", "пл", "ж"}
 
 _WORKING_DAYS_RE = re.compile(r"само\s+в\s+работни\s+дни", re.IGNORECASE)
 # Markers at which the reason text stops (start of the date/time run).
@@ -99,25 +114,29 @@ def _titlecase_bg(name: str) -> str:
 
 
 def _extract_city(address: str) -> str | None:
+    """Best-effort settlement ("с. Тополово" / "гр. Пловдив") from the address.
+
+    Returns None when no ``гр./с.`` token is present (caller falls back to the
+    province)."""
     m = _SETTLEMENT_RE.search(address)
-    if not m:
-        matches = list(_SETTLEMENT_FALLBACK_RE.finditer(address))
-        m = matches[-1] if matches else None
-    if not m:
+    if m:
+        return f"{m.group(1).lower()}. {_titlecase_bg(m.group(2).strip())}"
+    matches = list(_SETTLEMENT_FALLBACK_RE.finditer(address))
+    if not matches:
         return None
-    kind = m.group(1).lower()  # "гр" | "с"
-    return f"{kind}. {_titlecase_bg(m.group(2).strip())}"
+    m = matches[-1]
+    tokens = m.group(2).split()
+    # Drop a trailing type word so "С. СТРЯМА УЛ. ..." -> "Стряма".
+    while len(tokens) > 1 and tokens[-1].lower().strip(".") in _TRAILING_TYPE_WORDS:
+        tokens.pop()
+    return f"{m.group(1).lower()}. {_titlecase_bg(' '.join(tokens))}"
 
 
 def _extract_area_text(address: str) -> str:
-    """The settlement clause (town + province) if found, else the whole
-    address. Kept focused so street/quarter matching stays meaningful."""
-    m = _SETTLEMENT_RE.search(address) or (
-        list(_SETTLEMENT_FALLBACK_RE.finditer(address)) or [None]
-    )[-1]
-    if m:
-        return address[m.start():].strip(" ,.")
-    return address.strip()
+    """The full affected-address text. Kept whole (not just the settlement) so
+    street/village containment matching in ``app.matching`` finds any place
+    named in the announcement."""
+    return " ".join(address.split()).strip(" ,.")
 
 
 def _extract_reason(address: str) -> str | None:
@@ -188,12 +207,14 @@ def _entry_to_records(
     address = entry.get("address", "")
     if not address:
         return []
-    city = _extract_city(address)
+    region = entry.get("region") or None
+    # Never drop an entry: when no settlement is in the address, fall back to the
+    # province so the outage still surfaces (matched via area_text containment).
+    city = _extract_city(address) or (_titlecase_bg(region) if region else None)
     if not city:
         return []
     area_text = _extract_area_text(address)
     reason = _extract_reason(address)
-    region = entry.get("region") or None
     kec = entry.get("kec") or None
     times = _extract_times(entry.get("term", ""), address)
     dates, is_range = _extract_dates(entry.get("dates", ""), address)
@@ -246,73 +267,37 @@ _HEADERS = {
     "Accept-Language": "bg,en;q=0.9",
 }
 
-_HIDDEN_FIELDS = ("__VIEWSTATE", "__VIEWSTATEGENERATOR", "__EVENTVALIDATION")
+
+def region_page_urls(base_url: str = DEFAULT_BASE_URL) -> list[str]:
+    base = base_url.rstrip("/")
+    return [f"{base}/abschaltung{n}.asp" for n in range(1, REGION_COUNT + 1)]
 
 
-def _hidden_fields(html: str) -> dict[str, str]:
-    soup = BeautifulSoup(html, "html.parser")
-    fields = {}
-    for name in _HIDDEN_FIELDS:
-        el = soup.find("input", {"name": name})
-        if el and el.get("value") is not None:
-            fields[name] = el["value"]
-    return fields
-
-
-def _fetch_via_postback(
-    session: requests.Session,
-    url: str,
-    html: str,
-    event_targets: list[str],
-    timeout: int,
+def fetch_map_outages(
+    base_url: str = DEFAULT_BASE_URL, timeout: int = 30
 ) -> list[PlannedOutageRecord]:
-    """ASP.NET async-postback fallback: re-POST the WebForms page per region.
+    """Scrape planned outages from the 9 live ЕР-Юг region pages.
 
-    The exact ``__EVENTTARGET`` control name(s) must be supplied once observed
-    from a real page (blocked from the dev sandbox). With none provided this is
-    a no-op that logs a clear warning rather than guessing.
+    Each ``abschaltung{N}.asp`` page is a plain (windows-1251) GET — no session
+    or postback needed. Failures on one region are logged and skipped so the
+    rest still return. Records are de-duplicated across regions.
     """
-    if not event_targets:
-        logger.warning(
-            "elyug: GET returned no entries and no postback event_targets are "
-            "configured; cannot scrape the map via async postback. Capture the "
-            "region click in DevTools and pass event_targets."
-        )
-        return []
-    base = _hidden_fields(html)
+    session = requests.Session()
+    session.headers.update(_HEADERS)
     records: list[PlannedOutageRecord] = []
     seen: set[tuple] = set()
-    for target in event_targets:
-        payload = {**base, "__EVENTTARGET": target, "__EVENTARGUMENT": ""}
+    for url in region_page_urls(base_url):
         try:
-            resp = session.post(url, data=payload, timeout=timeout)
+            resp = session.get(url, timeout=timeout)
             resp.raise_for_status()
         except requests.RequestException:
-            logger.exception("elyug: postback failed for target %s", target)
+            logger.exception("elyug: failed to fetch %s", url)
             continue
-        for rec in parse_map_outages(resp.text, source_url=url):
+        html = resp.content.decode(PAGE_ENCODING, errors="replace")
+        for rec in parse_map_outages(html, source_url=PUBLIC_PAGE_URL):
             key = (rec.city, rec.area_text, rec.start_time)
             if key in seen:
                 continue
             seen.add(key)
             records.append(rec)
     return records
-
-
-def fetch_map_outages(
-    url: str, timeout: int = 30, event_targets: list[str] | None = None
-) -> list[PlannedOutageRecord]:
-    """Scrape planned outages from the live elyug map page.
-
-    Primary path: GET the page and parse it — sufficient when all regions'
-    entries are rendered in the HTML. Fallback: ASP.NET async postback per
-    region (see ``_fetch_via_postback``).
-    """
-    session = requests.Session()
-    session.headers.update(_HEADERS)
-    resp = session.get(url, timeout=timeout)
-    resp.raise_for_status()
-    records = parse_map_outages(resp.text, source_url=url)
-    if records:
-        return records
-    return _fetch_via_postback(session, url, resp.text, event_targets or [], timeout)

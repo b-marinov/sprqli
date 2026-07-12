@@ -138,7 +138,7 @@ export default function App() {
     <div className="min-h-screen bg-slate-100 text-slate-900">
       <main className="mx-auto max-w-xl px-4 py-10">
         <header className="text-center">
-          <h1 className="text-4xl font-extrabold tracking-tight">⚡ Спира ли?</h1>
+          <h1 className="text-4xl font-extrabold tracking-tight">⚡ Спря ли?</h1>
           <p className="mt-2 text-slate-600">
             Провери дали има планово прекъсване на тока за твоя район — или дали
             съседите ти също са на тъмно.
