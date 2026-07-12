@@ -33,6 +33,8 @@ class ReportIn(BaseModel):
     area: str | None = Field(default=None, max_length=200)
     lat: float | None = Field(default=None, ge=-90, le=90)
     lng: float | None = Field(default=None, ge=-180, le=180)
+    # Anonymous browser-scoped id, so the reporter can later delete this report.
+    client_id: str | None = Field(default=None, max_length=100)
 
     @model_validator(mode="after")
     def _require_city_or_coords(self):
@@ -47,6 +49,11 @@ class ReportResponse(BaseModel):
     reports_nearby_last_hour: int
     city: str | None = None
     area: str | None = None
+    id: int | None = None
+
+
+class DeleteResponse(BaseModel):
+    ok: bool
 
 
 class MapOutage(BaseModel):
@@ -66,15 +73,28 @@ class MapOutage(BaseModel):
 
 
 class MapReport(BaseModel):
+    id: int
     lat: float
     lng: float
     minutes_ago: int
     # 'gps' = reporter shared coordinates; 'area' = placed at the centroid
     # of the reported city/quarter
     location_source: str
+    # True when this report belongs to the requesting browser (client_id match),
+    # so the frontend can offer a delete control.
+    mine: bool = False
+
+
+class MapReportZone(BaseModel):
+    lat: float
+    lng: float
+    radius_m: int
+    count: int
+    minutes_ago: int  # age of the freshest report in the zone
 
 
 class MapResponse(BaseModel):
     outages: list[MapOutage]
     reports: list[MapReport]
+    report_zones: list[MapReportZone] = []
     generated_at: datetime

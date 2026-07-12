@@ -100,3 +100,29 @@ def nearest_place(lat: float, lng: float) -> Place | None:
 def round_coord(value: float) -> float:
     """Coarsen GPS to ~100 m so raw home locations are never stored."""
     return round(value, 3)
+
+
+def cluster_points(
+    points: list[tuple[float, float, int]], radius_m: float
+) -> list[list[tuple[float, float, int]]]:
+    """Greedy proximity clustering. Each point is ``(lat, lng, index)``; a point
+    joins the first existing cluster whose centroid is within ``radius_m``, else
+    it starts a new cluster. Returns the clusters (lists of the input tuples)."""
+    clusters: list[list[tuple[float, float, int]]] = []
+    centroids: list[tuple[float, float]] = []
+    for lat, lng, idx in points:
+        placed = False
+        for c, (clat, clng) in enumerate(centroids):
+            if haversine_m(lat, lng, clat, clng) <= radius_m:
+                clusters[c].append((lat, lng, idx))
+                n = len(clusters[c])
+                centroids[c] = (
+                    clat + (lat - clat) / n,
+                    clng + (lng - clng) / n,
+                )
+                placed = True
+                break
+        if not placed:
+            clusters.append([(lat, lng, idx)])
+            centroids.append((lat, lng))
+    return clusters

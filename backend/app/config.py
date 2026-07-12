@@ -26,6 +26,14 @@ class Settings:
     report_window_minutes: int = field(
         default_factory=lambda: int(os.environ.get("REPORT_WINDOW_MINUTES", "60"))
     )
+    # On the map, this many reports within report_cluster_radius_m collapse from
+    # individual points into a single "probable outage" zone.
+    report_cluster_threshold: int = field(
+        default_factory=lambda: int(os.environ.get("REPORT_CLUSTER_THRESHOLD", "5"))
+    )
+    report_cluster_radius_m: float = field(
+        default_factory=lambda: float(os.environ.get("REPORT_CLUSTER_RADIUS_M", "300"))
+    )
     # Scraping is OFF by default: enable only after verifying the provider's
     # robots.txt / terms of use allow automated retrieval (see README, Phase 0).
     scrape_enabled: bool = field(default_factory=lambda: _env_bool("SCRAPE_ENABLED", False))

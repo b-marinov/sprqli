@@ -8,16 +8,18 @@ from sqlalchemy.orm import Session
 
 from .config import settings
 from .db import get_db, init_db
-from .geo import locate, nearest_place, round_coord
+from .geo import cluster_points, haversine_m, locate, nearest_place, round_coord
 from .matching import find_planned_outage
 from .models import PlannedOutage, UserReport
 from .normalize import normalize_text, strip_type_words
 from .providers import PROVIDERS, provider_for_city
-from .rate_limit import client_ip, hash_ip, is_rate_limited
+from .rate_limit import client_ip, hash_ip, hash_token, is_rate_limited
 from .schemas import (
     CheckResponse,
+    DeleteResponse,
     MapOutage,
     MapReport,
+    MapReportZone,
     MapResponse,
     NearbyReportsOut,
     PlannedOutageOut,
@@ -127,28 +129,50 @@ def report(payload: ReportIn, request: Request, db: Session = Depends(get_db)):
             city = place.city
             area = area or place.area
 
-    db.add(
-        UserReport(
-            city=city,
-            area=area,
-            lat=lat,
-            lng=lng,
-            reported_at=now,
-            ip_hash=ip_hash,
-        )
+    row = UserReport(
+        city=city,
+        area=area,
+        lat=lat,
+        lng=lng,
+        reported_at=now,
+        ip_hash=ip_hash,
+        client_hash=hash_token(payload.client_id) if payload.client_id else None,
     )
+    db.add(row)
     db.commit()
     nearby = _nearby_reports(db, city, area, now)
     return ReportResponse(
-        ok=True, reports_nearby_last_hour=nearby.count, city=city, area=area
+        ok=True,
+        reports_nearby_last_hour=nearby.count,
+        city=city,
+        area=area,
+        id=row.id,
     )
 
 
+@app.delete("/report/{report_id}", response_model=DeleteResponse)
+def delete_report(
+    report_id: int, client_id: str = Query(...), db: Session = Depends(get_db)
+):
+    """Delete an anonymous report — allowed only from the browser that created
+    it (matching client_id). Not rate-limited."""
+    row = db.get(UserReport, report_id)
+    if row is None or row.client_hash != hash_token(client_id):
+        raise HTTPException(status_code=404, detail="Сигналът не е намерен.")
+    db.delete(row)
+    db.commit()
+    return DeleteResponse(ok=True)
+
+
 @app.get("/map", response_model=MapResponse)
-def outage_map(db: Session = Depends(get_db)):
+def outage_map(
+    client_id: str | None = Query(default=None), db: Session = Depends(get_db)
+):
     """Everything the live map needs: planned-outage zones (circles at the
-    gazetteer centroid of the announced city/quarter) and recent crowd
-    reports (points). Frontend polls this every ~30s."""
+    gazetteer centroid of the announced city/quarter) and recent crowd reports.
+    Dense clusters of reports collapse into a single "probable outage" zone; the
+    caller's own reports (client_id match) always stay individual so they can be
+    deleted. Frontend polls this every ~30s."""
     now = datetime.now()
 
     outages: list[MapOutage] = []
@@ -179,7 +203,9 @@ def outage_map(db: Session = Depends(get_db)):
         )
 
     cutoff = now - timedelta(minutes=settings.report_window_minutes)
-    reports: list[MapReport] = []
+    caller_hash = hash_token(client_id) if client_id else None
+
+    resolved: list[dict] = []
     for r in db.scalars(select(UserReport).where(UserReport.reported_at >= cutoff)):
         if r.lat is not None and r.lng is not None:
             lat, lng, source = r.lat, r.lng, "gps"
@@ -188,16 +214,58 @@ def outage_map(db: Session = Depends(get_db)):
             if place is None:
                 continue
             lat, lng, source = place.lat, place.lng, "area"
-        reports.append(
-            MapReport(
-                lat=lat,
-                lng=lng,
-                minutes_ago=max(0, int((now - r.reported_at).total_seconds() // 60)),
-                location_source=source,
+        resolved.append(
+            {
+                "id": r.id,
+                "lat": lat,
+                "lng": lng,
+                "source": source,
+                "minutes_ago": max(0, int((now - r.reported_at).total_seconds() // 60)),
+                "mine": caller_hash is not None and r.client_hash == caller_hash,
+            }
+        )
+
+    def _point(x: dict) -> MapReport:
+        return MapReport(
+            id=x["id"],
+            lat=x["lat"],
+            lng=x["lng"],
+            minutes_ago=x["minutes_ago"],
+            location_source=x["source"],
+            mine=x["mine"],
+        )
+
+    reports: list[MapReport] = []
+    zones: list[MapReportZone] = []
+    # The caller's own reports always stay individual (so they can be deleted).
+    reports.extend(_point(x) for x in resolved if x["mine"])
+    others = [x for x in resolved if not x["mine"]]
+
+    clusters = cluster_points(
+        [(x["lat"], x["lng"], i) for i, x in enumerate(others)],
+        settings.report_cluster_radius_m,
+    )
+    for cluster in clusters:
+        members = [others[idx] for _, _, idx in cluster]
+        if len(members) < settings.report_cluster_threshold:
+            reports.extend(_point(m) for m in members)
+            continue
+        clat = sum(m["lat"] for m in members) / len(members)
+        clng = sum(m["lng"] for m in members) / len(members)
+        spread = max(haversine_m(clat, clng, m["lat"], m["lng"]) for m in members)
+        zones.append(
+            MapReportZone(
+                lat=clat,
+                lng=clng,
+                radius_m=int(min(1500, max(settings.report_cluster_radius_m, spread))),
+                count=len(members),
+                minutes_ago=min(m["minutes_ago"] for m in members),
             )
         )
 
-    return MapResponse(outages=outages, reports=reports, generated_at=now)
+    return MapResponse(
+        outages=outages, reports=reports, report_zones=zones, generated_at=now
+    )
 
 
 @app.get("/providers")

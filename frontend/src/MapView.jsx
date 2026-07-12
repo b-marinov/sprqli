@@ -1,17 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Circle, CircleMarker, MapContainer, TileLayer, Tooltip } from "react-leaflet";
+import {
+  Circle,
+  CircleMarker,
+  MapContainer,
+  Popup,
+  TileLayer,
+  Tooltip,
+  useMap,
+} from "react-leaflet";
 import "leaflet/dist/leaflet.css";
-import { getGpsPosition, getMap, sendReport } from "./api.js";
+import { deleteReport, getGpsPosition, getMap, sendReport } from "./api.js";
 
 const PLOVDIV = [42.1354, 24.7453];
 const REFRESH_MS = 30_000;
 
 // Color code: red = crowd reports (вероятна авария), orange = active
-// planned outage, amber = upcoming planned outage.
+// planned outage, amber = upcoming planned outage, blue = you / your report.
 const COLORS = {
   report: "#dc2626",
   active: "#f97316",
   upcoming: "#f59e0b",
+  me: "#2563eb",
 };
 
 function fmtDateTime(iso) {
@@ -21,6 +30,15 @@ function fmtDateTime(iso) {
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+// Recenters the map on the given position whenever `signal` changes.
+function Recenter({ pos, signal }) {
+  const map = useMap();
+  useEffect(() => {
+    if (pos) map.setView([pos.lat, pos.lng], Math.max(map.getZoom(), 14));
+  }, [signal]); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
 }
 
 function Legend() {
@@ -35,7 +53,9 @@ function Legend() {
   );
   return (
     <div className="absolute bottom-3 left-3 z-[1000] space-y-1 rounded-xl bg-white/90 p-3 text-xs shadow">
-      {item(COLORS.report, "Сигнал от потребител (последния час)")}
+      {item(COLORS.me, "Моята локация")}
+      {item(COLORS.report, "Зона — вероятна авария (много сигнали)")}
+      {item(COLORS.report, "Сигнал от потребител", { border: "2px solid #fff" })}
       {item(COLORS.active, "Планово прекъсване — в момента")}
       {item(COLORS.upcoming, "Планово прекъсване — предстоящо")}
     </div>
@@ -47,6 +67,8 @@ export default function MapView() {
   const [error, setError] = useState(null);
   const [gpsMsg, setGpsMsg] = useState(null);
   const [reporting, setReporting] = useState(false);
+  const [myPos, setMyPos] = useState(null);
+  const [recenter, setRecenter] = useState(0);
   const timerRef = useRef(null);
 
   const refresh = useCallback(async () => {
@@ -63,6 +85,28 @@ export default function MapView() {
     timerRef.current = setInterval(refresh, REFRESH_MS);
     return () => clearInterval(timerRef.current);
   }, [refresh]);
+
+  // Live "you are here" marker; auto-centers on the first fix.
+  useEffect(() => {
+    if (!navigator.geolocation) return;
+    let first = true;
+    const id = navigator.geolocation.watchPosition(
+      (p) => {
+        setMyPos({
+          lat: p.coords.latitude,
+          lng: p.coords.longitude,
+          acc: p.coords.accuracy,
+        });
+        if (first) {
+          first = false;
+          setRecenter((n) => n + 1);
+        }
+      },
+      () => {},
+      { enableHighAccuracy: true, maximumAge: 15_000, timeout: 20_000 }
+    );
+    return () => navigator.geolocation.clearWatch(id);
+  }, []);
 
   async function handleGpsReport() {
     setGpsMsg(null);
@@ -82,6 +126,17 @@ export default function MapView() {
     }
   }
 
+  async function handleDelete(id) {
+    setGpsMsg(null);
+    try {
+      await deleteReport(id);
+      setGpsMsg("Сигналът беше изтрит.");
+      await refresh();
+    } catch (err) {
+      setGpsMsg(err.message);
+    }
+  }
+
   return (
     <div className="space-y-3">
       <div className="relative overflow-hidden rounded-2xl border border-slate-300 shadow">
@@ -95,6 +150,8 @@ export default function MapView() {
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
             url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
           />
+          <Recenter pos={myPos} signal={recenter} />
+
           {data?.outages.map((o) => (
             <Circle
               key={`o-${o.id}`}
@@ -118,27 +175,100 @@ export default function MapView() {
               </Tooltip>
             </Circle>
           ))}
-          {data?.reports.map((r, i) => (
-            <CircleMarker
-              key={`r-${i}`}
-              center={[r.lat, r.lng]}
-              radius={r.location_source === "gps" ? 8 : 12}
+
+          {/* Dense clusters of reports -> a single "probable outage" zone. */}
+          {data?.report_zones?.map((z, i) => (
+            <Circle
+              key={`z-${i}`}
+              center={[z.lat, z.lng]}
+              radius={z.radius_m}
               pathOptions={{
                 color: COLORS.report,
                 fillColor: COLORS.report,
-                // fresher reports show stronger
-                fillOpacity: Math.max(0.25, 0.85 - r.minutes_ago / 90),
-                weight: 1,
+                fillOpacity: 0.22,
+                weight: 2,
               }}
             >
               <Tooltip>
-                Сигнал преди {r.minutes_ago} мин
-                {r.location_source === "area" && " (по квартал, без точна локация)"}
+                <b>{z.count} сигнала наблизо</b> — вероятна авария
+                <br />
+                най-нов преди {z.minutes_ago} мин
               </Tooltip>
+            </Circle>
+          ))}
+
+          {data?.reports.map((r) => (
+            <CircleMarker
+              key={`r-${r.id}`}
+              center={[r.lat, r.lng]}
+              radius={r.mine ? 9 : r.location_source === "gps" ? 8 : 12}
+              pathOptions={{
+                color: r.mine ? COLORS.me : COLORS.report,
+                fillColor: COLORS.report,
+                fillOpacity: r.mine
+                  ? 0.9
+                  : Math.max(0.25, 0.85 - r.minutes_ago / 90),
+                weight: r.mine ? 3 : 1,
+              }}
+            >
+              {r.mine ? (
+                <Popup>
+                  <div className="space-y-2 text-center">
+                    <div className="text-sm">Твоят сигнал (преди {r.minutes_ago} мин)</div>
+                    <button
+                      onClick={() => handleDelete(r.id)}
+                      className="rounded-lg bg-red-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-red-700"
+                    >
+                      🗑 Изтрий сигнала
+                    </button>
+                  </div>
+                </Popup>
+              ) : (
+                <Tooltip>
+                  Сигнал преди {r.minutes_ago} мин
+                  {r.location_source === "area" && " (по квартал, без точна локация)"}
+                </Tooltip>
+              )}
             </CircleMarker>
           ))}
+
+          {myPos && (
+            <>
+              <Circle
+                center={[myPos.lat, myPos.lng]}
+                radius={Math.max(myPos.acc || 0, 30)}
+                pathOptions={{
+                  color: COLORS.me,
+                  fillColor: COLORS.me,
+                  fillOpacity: 0.1,
+                  weight: 1,
+                }}
+              />
+              <CircleMarker
+                center={[myPos.lat, myPos.lng]}
+                radius={7}
+                pathOptions={{
+                  color: "#fff",
+                  fillColor: COLORS.me,
+                  fillOpacity: 1,
+                  weight: 2,
+                }}
+              >
+                <Tooltip>Ти си тук</Tooltip>
+              </CircleMarker>
+            </>
+          )}
           <Legend />
         </MapContainer>
+
+        {myPos && (
+          <button
+            onClick={() => setRecenter((n) => n + 1)}
+            className="absolute right-3 top-3 z-[1000] rounded-xl bg-white/90 px-3 py-2 text-sm font-semibold text-slate-700 shadow hover:bg-white"
+          >
+            📍 Центрирай върху мен
+          </button>
+        )}
       </div>
 
       <button
@@ -157,7 +287,8 @@ export default function MapView() {
       )}
       {data && (
         <p className="text-center text-xs text-slate-400">
-          {data.outages.length} планови прекъсвания · {data.reports.length} сигнала
+          {data.outages.length} планови прекъсвания ·{" "}
+          {data.reports.length + (data.report_zones?.length ?? 0)} сигнала/зони
           (последния час) · обновява се на всеки 30 сек
         </p>
       )}

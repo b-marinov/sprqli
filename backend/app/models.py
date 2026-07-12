@@ -42,3 +42,6 @@ class UserReport(Base):
     # Salted hash of the reporter IP, used only for rate limiting. Raw IPs are
     # never stored.
     ip_hash: Mapped[str] = mapped_column(Text)
+    # Salted hash of the browser-scoped client id, so a reporter can delete their
+    # own (anonymous) reports without accounts. Nullable for legacy rows.
+    client_hash: Mapped[str | None] = mapped_column(Text, nullable=True)

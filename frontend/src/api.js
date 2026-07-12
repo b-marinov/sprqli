@@ -2,6 +2,20 @@
 // set VITE_API_URL or serve the frontend from the same origin under /api.
 const BASE = import.meta.env.VITE_API_URL ?? "/api";
 
+// Anonymous, browser-scoped id so a user can delete their own reports without
+// an account. Stored locally; the server only ever sees its salted hash.
+export function clientId() {
+  const KEY = "spira-li:client-id";
+  let id = localStorage.getItem(KEY);
+  if (!id) {
+    id =
+      globalThis.crypto?.randomUUID?.() ??
+      `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    localStorage.setItem(KEY, id);
+  }
+  return id;
+}
+
 export async function checkOutage(city, area) {
   const params = new URLSearchParams({ city });
   if (area) params.set("area", area);
@@ -14,7 +28,7 @@ export async function sendReport({ city = null, area = null, lat = null, lng = n
   const res = await fetch(`${BASE}/report`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ city, area: area || null, lat, lng }),
+    body: JSON.stringify({ city, area: area || null, lat, lng, client_id: clientId() }),
   });
   if (res.status === 429) {
     const body = await res.json().catch(() => null);
@@ -24,8 +38,17 @@ export async function sendReport({ city = null, area = null, lat = null, lng = n
   return res.json();
 }
 
+export async function deleteReport(id) {
+  const res = await fetch(
+    `${BASE}/report/${id}?client_id=${encodeURIComponent(clientId())}`,
+    { method: "DELETE" }
+  );
+  if (!res.ok) throw new Error(`Грешка при изтриване (${res.status})`);
+  return res.json();
+}
+
 export async function getMap() {
-  const res = await fetch(`${BASE}/map`);
+  const res = await fetch(`${BASE}/map?client_id=${encodeURIComponent(clientId())}`);
   if (!res.ok) throw new Error(`Грешка при зареждане на картата (${res.status})`);
   return res.json();
 }
