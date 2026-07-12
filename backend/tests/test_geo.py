@@ -1,4 +1,16 @@
-from app.geo import haversine_m, locate, nearest_place, round_coord
+from app.geo import cluster_points, haversine_m, locate, nearest_place, round_coord
+
+
+def test_cluster_points_groups_near_and_splits_far():
+    near = [(42.140, 24.770, 0), (42.1404, 24.770, 1), (42.1408, 24.770, 2)]
+    far = [(42.200, 24.900, 3)]
+    clusters = cluster_points(near + far, radius_m=300)
+    sizes = sorted(len(c) for c in clusters)
+    assert sizes == [1, 3]  # the three near points cluster; the far one is alone
+
+
+def test_cluster_points_empty():
+    assert cluster_points([], radius_m=300) == []
 
 
 def test_locate_city_level():

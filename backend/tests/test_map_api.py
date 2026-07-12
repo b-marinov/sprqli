@@ -1,7 +1,8 @@
 from datetime import datetime, timedelta
 
 from app.db import SessionLocal
-from app.models import PlannedOutage
+from app.models import PlannedOutage, UserReport
+from app.rate_limit import hash_token
 
 
 def _seed_outage(city, area_text, start, end):
@@ -11,6 +12,23 @@ def _seed_outage(city, area_text, start, end):
             PlannedOutage(
                 provider="evn", city=city, area_text=area_text,
                 start_time=start, end_time=end, reason="ремонт", source_url=None,
+            )
+        )
+        db.commit()
+    finally:
+        db.close()
+
+
+def _seed_report(lat, lng, client_hash=None, minutes_ago=0):
+    """Insert a crowd report directly (bypasses the per-IP rate limit that would
+    block seeding many reports via POST)."""
+    db = SessionLocal()
+    try:
+        db.add(
+            UserReport(
+                city="Пловдив", area=None, lat=lat, lng=lng,
+                reported_at=datetime.now() - timedelta(minutes=minutes_ago),
+                ip_hash="seed", client_hash=client_hash,
             )
         )
         db.commit()
@@ -66,3 +84,45 @@ def test_area_only_report_appears_at_centroid(client):
     rep = client.get("/map").json()["reports"][0]
     assert rep["location_source"] == "area"
     assert (round(rep["lat"], 4), round(rep["lng"], 4)) == (42.1268, 24.7326)
+
+
+def test_reports_below_threshold_stay_points(client):
+    for i in range(4):  # < threshold (5)
+        _seed_report(42.140 + i * 0.0004, 24.770)
+    data = client.get("/map").json()
+    assert data["report_zones"] == []
+    assert len(data["reports"]) == 4
+
+
+def test_reports_cluster_into_zone_at_threshold(client):
+    for i in range(5):  # >= threshold, all within ~180 m
+        _seed_report(42.140 + i * 0.0004, 24.770)
+    data = client.get("/map").json()
+    assert len(data["report_zones"]) == 1
+    assert data["report_zones"][0]["count"] == 5
+    assert data["reports"] == []  # no loose points once clustered
+
+
+def test_own_report_stays_individual_amid_cluster(client):
+    for i in range(5):
+        _seed_report(42.140 + i * 0.0004, 24.770)
+    _seed_report(42.1402, 24.7701, client_hash=hash_token("me"))
+    data = client.get("/map", params={"client_id": "me"}).json()
+    assert len(data["report_zones"]) == 1  # the 5 others
+    assert len(data["reports"]) == 1  # my own report is never swallowed
+    assert data["reports"][0]["mine"] is True
+
+
+def test_report_returns_id_and_delete_requires_owner(client):
+    r = client.post("/report", json={"lat": 42.144, "lng": 24.773, "client_id": "A"})
+    assert r.status_code == 201
+    rid = r.json()["id"]
+    assert rid is not None
+
+    # A different browser cannot delete it.
+    assert client.delete(f"/report/{rid}", params={"client_id": "B"}).status_code == 404
+    assert len(client.get("/map").json()["reports"]) == 1
+
+    # The owner can.
+    assert client.delete(f"/report/{rid}", params={"client_id": "A"}).status_code == 200
+    assert client.get("/map").json()["reports"] == []

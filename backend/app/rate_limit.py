@@ -17,7 +17,13 @@ def client_ip(request: Request) -> str:
 
 
 def hash_ip(ip: str) -> str:
-    return hashlib.sha256(f"{settings.ip_hash_salt}:{ip}".encode()).hexdigest()
+    return hash_token(ip)
+
+
+def hash_token(value: str) -> str:
+    """Salted hash of an opaque token (reporter IP or browser client id). The
+    raw value is never stored."""
+    return hashlib.sha256(f"{settings.ip_hash_salt}:{value}".encode()).hexdigest()
 
 
 def is_rate_limited(db: Session, ip_hash: str, now: datetime) -> bool:
