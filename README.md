@@ -44,6 +44,21 @@ npm install
 npm run dev                            # :5173, проксира /api → :8000
 ```
 
+## Стартиране с Docker
+
+Целият стек (FastAPI backend + React frontend през nginx) се вдига с една команда.
+nginx сервира билднатия SPA и проксира `/api/` към backend контейнера; SQLite базата
+се пази в именуван volume (`sqlite-data`).
+
+```bash
+cp .env.example .env                   # задай IP_HASH_SALT и др.
+docker compose up --build              # frontend на http://localhost:8080
+```
+
+- Frontend: `http://localhost:8080` (backend не е публикуван — достъпен през `/api`).
+- Данните оцеляват при `docker compose down` (volume). Пълно изтриване: `docker compose down -v`.
+- Скрейпингът е изключен по подразбиране (`SCRAPE_ENABLED=false` в `.env`).
+
 ### Зареждане на данни без скрейпинг (ръчна алтернатива)
 
 ```bash
