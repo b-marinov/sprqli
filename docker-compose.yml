@@ -1,0 +1,36 @@
+services:
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      # SQLite on the mounted volume (four slashes = absolute /data/spira_li.db).
+      DATABASE_URL: sqlite:////data/spira_li.db
+      # Salt for hashing reporter IPs — set a real secret in .env for production.
+      IP_HASH_SALT: ${IP_HASH_SALT:-dev-salt-change-me}
+      # Scraping is off by default; verify the provider's terms before enabling.
+      SCRAPE_ENABLED: ${SCRAPE_ENABLED:-false}
+      EVN_PLANNED_OUTAGES_URL: ${EVN_PLANNED_OUTAGES_URL:-https://www.elyug.bg/Customers/Planned_shutdowns.aspx}
+    volumes:
+      - sqlite-data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    # Not published by default — reachable via the frontend's /api proxy.
+    # Uncomment to hit the API directly for debugging:
+    # ports:
+    #   - "8000:8000"
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  sqlite-data:
