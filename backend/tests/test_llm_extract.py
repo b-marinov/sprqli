@@ -10,7 +10,7 @@ from datetime import datetime
 import pytest
 
 from scraper import llm_extract
-from scraper.llm_extract import _map_outages, extract_outages
+from scraper.llm_extract import _build_message, _map_outages, extract_outages
 
 
 def _outage(**over):
@@ -83,6 +83,32 @@ def test_map_empty_area_falls_back_to_settlement():
         region=None, kec=None, source_url=None, raw_text="RAW",
     )
     assert recs[0].area_text == "с. Ягодово"
+
+
+def test_map_skips_outage_with_empty_dates_keeps_siblings():
+    # One outage has no dates (model couldn't find any); a sibling is valid.
+    # The bad one is skipped, the good one survives.
+    recs = _map_outages(
+        {"outages": [
+            _outage(settlement="с. Без дата", date_from="", date_to=""),
+            _outage(settlement="с. Добра"),
+        ]},
+        region=None, kec=None, source_url=None, raw_text="RAW",
+    )
+    assert [r.city for r in recs] == ["с. Добра"]
+
+
+# --- combining address prose with separate Срок/Дата fields -----------------
+
+def test_build_message_appends_term_and_dates():
+    msg = _build_message("С. ТЕСТ", term="08:00 - 17:00", dates="13.7.2026 до 17.7.2026")
+    assert "С. ТЕСТ" in msg
+    assert "Срок на изключването: 08:00 - 17:00" in msg
+    assert "Дата(и) на изключването: 13.7.2026 до 17.7.2026" in msg
+
+
+def test_build_message_omits_absent_fields():
+    assert _build_message("С. ТЕСТ", term=None, dates="") == "С. ТЕСТ"
 
 
 # --- extract_outages orchestration + skip-on-failure ------------------------

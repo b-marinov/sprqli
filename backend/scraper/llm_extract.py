@@ -71,6 +71,9 @@ SYSTEM_PROMPT = (
     "- date_from, date_to: във формат YYYY-MM-DD (еднакви за един ден).\n"
     "- time_from, time_to: във формат HH:MM, 24-часов.\n"
     "- working_days_only: true само ако текстът казва 'само в работни дни'.\n"
+    "Датите и часовете може да са в самия текст ИЛИ в отделни редове "
+    "'Срок на изключването' / 'Дата(и) на изключването' — използвай ги. "
+    "Преобразувай дати като '13.7.2026' към формат YYYY-MM-DD.\n"
     "ИГНОРИРАЙ списъците с имена на фирми (ЕАД, ООД, ЕООД) — те не са места. "
     "Не измисляй дати или часове — копирай ги от текста."
 )
@@ -81,8 +84,15 @@ def extract_outages(
     region: str | None = None,
     kec: str | None = None,
     source_url: str | None = None,
+    term: str | None = None,
+    dates: str | None = None,
 ) -> list[PlannedOutageRecord]:
-    """Extract structured outage records from one ``Адрес(и)`` prose blob.
+    """Extract structured outage records from one entry.
+
+    ``address_blob`` is the free-form ``Адрес(и)`` prose. ``term`` / ``dates``
+    are the entry's separate ``Срок на изключването`` / ``Дата(и)`` label
+    values — on many region pages the dates live there rather than in the prose,
+    so they are handed to the model too.
 
     Returns an empty list (and logs a warning) on any LLM/parse failure so a
     single bad entry never aborts the scrape.
@@ -90,8 +100,9 @@ def extract_outages(
     blob = (address_blob or "").strip()
     if not blob:
         return []
+    message = _build_message(blob, term, dates)
     try:
-        data = _ollama_chat(blob)
+        data = _ollama_chat(message)
     except Exception:
         logger.warning(
             "LLM extract failed (region=%s): %.80s", region, blob, exc_info=True
@@ -104,6 +115,17 @@ def extract_outages(
             "LLM returned unmappable data (region=%s): %.200s", region, data
         )
         return []
+
+
+def _build_message(blob: str, term: str | None, dates: str | None) -> str:
+    """Combine the address prose with the entry's separate Срок/Дата fields so
+    the model sees the dates even when they are not in the prose."""
+    parts = [blob]
+    if term and term.strip():
+        parts.append(f"Срок на изключването: {term.strip()}")
+    if dates and dates.strip():
+        parts.append(f"Дата(и) на изключването: {dates.strip()}")
+    return "\n".join(parts)
 
 
 def _ollama_chat(blob: str) -> dict:
@@ -147,13 +169,21 @@ def _map_outages(
             continue
         area = (outage.get("area") or "").strip() or settlement
         reason = (outage.get("reason") or "").strip() or None
-        windows = _expand_range(
-            outage["date_from"],
-            outage["date_to"],
-            outage.get("time_from"),
-            outage.get("time_to"),
-            bool(outage.get("working_days_only")),
-        )
+        try:
+            windows = _expand_range(
+                outage["date_from"],
+                outage["date_to"],
+                outage.get("time_from"),
+                outage.get("time_to"),
+                bool(outage.get("working_days_only")),
+            )
+        except (KeyError, ValueError, TypeError):
+            # Missing/invalid dates on this outage — skip it, keep the rest.
+            logger.warning(
+                "skipping outage with bad dates (%s): %.60s",
+                settlement, outage,
+            )
+            continue
         for start, end in windows:
             records.append(
                 PlannedOutageRecord(

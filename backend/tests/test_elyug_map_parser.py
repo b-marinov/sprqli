@@ -24,9 +24,10 @@ def _fake_extractor(calls):
     """Deterministic stand-in for the LLM: one record per entry, echoing the
     plumbed-through region/kec/source_url so tests can assert propagation."""
 
-    def extract(address, region=None, kec=None, source_url=None):
+    def extract(address, region=None, kec=None, source_url=None,
+                term=None, dates=None):
         calls.append({"address": address, "region": region, "kec": kec,
-                      "source_url": source_url})
+                      "source_url": source_url, "term": term, "dates": dates})
         return [PlannedOutageRecord(
             provider="evn",
             city=f"city:{region}",
@@ -79,7 +80,7 @@ def test_parse_calls_extractor_per_entry_and_propagates(monkeypatch):
 
 def test_parse_dedupes_identical_records(monkeypatch):
     # Extractor that always returns the same record -> dedup collapses to one.
-    def same(address, region=None, kec=None, source_url=None):
+    def same(address, region=None, kec=None, source_url=None, term=None, dates=None):
         return [PlannedOutageRecord(
             provider="evn", city="с. Тест", area_text="ул. Едно",
             start_time=datetime(2026, 7, 13, 8, 0),

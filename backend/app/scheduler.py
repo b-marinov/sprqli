@@ -42,6 +42,9 @@ def start_scheduler() -> BackgroundScheduler:
         minutes=settings.scrape_interval_minutes,
         next_run_time=None,
     )
+    # Run once at startup, but in the scheduler thread — a full scrape makes many
+    # (slow) LLM calls, so doing it synchronously here would block app startup
+    # and fail the container healthcheck.
+    scheduler.add_job(scrape_job)
     scheduler.start()
-    scrape_job()  # run once at startup
     return scheduler

@@ -107,6 +107,8 @@ def parse_map_outages(
             region=entry.get("region") or None,
             kec=entry.get("kec") or None,
             source_url=source_url,
+            term=entry.get("term") or None,
+            dates=entry.get("dates") or None,
         ):
             key = (rec.city, rec.area_text, rec.start_time)
             if key in seen:
