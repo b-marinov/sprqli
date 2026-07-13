@@ -182,20 +182,30 @@ def outage_map(
         .where(PlannedOutage.end_time >= now)
         .order_by(PlannedOutage.start_time)
     ):
-        # Geocoded street points win over the settlement-wide gazetteer circle;
-        # they also let outages outside the gazetteer appear on the map.
-        points: list[tuple[float, float]] = (
-            json.loads(o.geo_points) if o.geo_points else []
-        )
-        if points:
+        geo = json.loads(o.geo_points) if o.geo_points else []
+        points = [tuple(p) for p in geo]
+        place = locate(o.city, o.area_text)
+        # Priority: geocoded streets (precise) > a known gazetteer quarter >
+        # geocoded settlement centroid > gazetteer city > drop. Quarter beats
+        # the settlement fallback so Plovdiv's кв.-level zones don't regress.
+        map_points = None
+        point_radius_m = 150
+        if o.geo_kind == "streets" and points:
             lat = sum(p[0] for p in points) / len(points)
             lng = sum(p[1] for p in points) / len(points)
             radius_m = 300
-        else:
-            place = locate(o.city, o.area_text)
-            if place is None:
-                continue  # not in the gazetteer — shown in /check, not on the map
+            map_points = points
+        elif place is not None and place.area is not None:
             lat, lng, radius_m = place.lat, place.lng, place.radius_m
+        elif o.geo_kind == "settlement" and points:
+            lat, lng = points[0]
+            radius_m = 800
+            map_points = points
+            point_radius_m = 800
+        elif place is not None:
+            lat, lng, radius_m = place.lat, place.lng, place.radius_m
+        else:
+            continue  # not locatable — shown in /check, not on the map
         outages.append(
             MapOutage(
                 id=o.id,
@@ -211,7 +221,8 @@ def outage_map(
                 lat=lat,
                 lng=lng,
                 radius_m=radius_m,
-                points=points or None,
+                points=map_points,
+                point_radius_m=point_radius_m,
             )
         )
 

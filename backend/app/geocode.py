@@ -38,6 +38,8 @@ NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 USER_AGENT = "spira-li/0.1 (planned outage checker; street geocoding)"
 MAX_STREETS_PER_OUTAGE = 15
 MIN_SECONDS_BETWEEN_CALLS = 1.1
+# Prefix so settlement cache keys never collide with street keys ('city|street').
+_SETTLEMENT_KEY = "#settlement#"
 
 # "ул. Хан Аспарух", "бул. Освобождение", "пл. Централен" — the name runs
 # until a separator (;,.) or a house-number marker (№/N/бл.).
@@ -107,6 +109,48 @@ def outage_points(db: Session, area_text: str, city: str) -> list[tuple[float, f
     return points
 
 
+def geocode_settlement(db: Session, city: str) -> tuple[float, float] | None:
+    """Cached lookup of a settlement's centroid (village/town). Used as the
+    fallback when an announcement names no geocodable streets (e.g. a ТП in a
+    village)."""
+    key = f"{_SETTLEMENT_KEY}|{normalize_text(city)}"
+    hit = db.get(GeocodeCache, key)
+    if hit is not None:
+        return (hit.lat, hit.lng) if hit.found else None
+
+    try:
+        _throttle()
+        result = _nominatim_settlement(_bare_city(city))
+    except Exception:
+        logger.warning("settlement geocode failed for %s", city, exc_info=True)
+        return None
+
+    db.add(
+        GeocodeCache(
+            key=key,
+            found=result is not None,
+            lat=result[0] if result else None,
+            lng=result[1] if result else None,
+        )
+    )
+    db.commit()
+    return result
+
+
+def resolve_outage_geo(
+    db: Session, area_text: str, city: str
+) -> tuple[list[tuple[float, float]], str | None]:
+    """Best geometry for an announcement: geocoded streets if any, else the
+    settlement centroid, else nothing. Returns (points, kind)."""
+    streets = outage_points(db, area_text, city)
+    if streets:
+        return streets, "streets"
+    settlement = geocode_settlement(db, city)
+    if settlement is not None:
+        return [settlement], "settlement"
+    return [], None
+
+
 def backfill_geocodes(db: Session) -> int:
     """Geocode every current/future outage that hasn't been tried yet.
 
@@ -126,8 +170,9 @@ def backfill_geocodes(db: Session) -> int:
         )
     ).all()
     for o in rows:
-        points = outage_points(db, o.area_text, o.city)
+        points, kind = resolve_outage_geo(db, o.area_text, o.city)
         o.geo_points = json.dumps(points)
+        o.geo_kind = kind
     db.commit()
     return len(rows)
 
@@ -166,5 +211,36 @@ def _nominatim_lookup(street: str, city: str) -> tuple[float, float] | None:
         results = json.loads(resp.read().decode("utf-8"))
     for r in results:
         if r.get("class") == "highway":
+            return float(r["lat"]), float(r["lon"])
+    return None
+
+
+# Small settlements where an outage/ТП realistically covers ~the whole place, so
+# an 800 m circle is honest. Large cities are excluded — an 800 m circle at a
+# city centroid implies precision we don't have; those fall to the wide
+# gazetteer circle instead.
+_SETTLEMENT_TYPES = {"village", "hamlet", "town", "isolated_dwelling", "suburb"}
+
+
+def _nominatim_settlement(city: str) -> tuple[float, float] | None:
+    """Structured settlement search; accepts only small 'place' settlements
+    (village/town/…), never a city or a random POI sharing the name."""
+    params = urllib.parse.urlencode(
+        {
+            "city": city,
+            "country": "България",
+            "featuretype": "settlement",
+            "format": "json",
+            "addressdetails": 0,
+            "limit": 3,
+        }
+    )
+    req = urllib.request.Request(
+        f"{NOMINATIM_URL}?{params}", headers={"User-Agent": USER_AGENT}
+    )
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        results = json.loads(resp.read().decode("utf-8"))
+    for r in results:
+        if r.get("class") == "place" and r.get("type") in _SETTLEMENT_TYPES:
             return float(r["lat"]), float(r["lon"])
     return None

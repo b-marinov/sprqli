@@ -136,7 +136,7 @@ def _seed_geocoded_outage(city, area_text, start, end, geo_points):
             PlannedOutage(
                 provider="evn", city=city, area_text=area_text,
                 start_time=start, end_time=end, reason=None, source_url=None,
-                geo_points=_json.dumps(geo_points),
+                geo_points=_json.dumps(geo_points), geo_kind="streets",
             )
         )
         db.commit()
@@ -177,3 +177,42 @@ def test_map_empty_geo_points_falls_back_to_gazetteer(client):
     o = next(x for x in data["outages"] if x["area_text"] == "ТП 3")
     assert o["points"] is None
     assert o["radius_m"] == 2500  # whole-town gazetteer circle
+
+
+def _seed_geo(city, area_text, start, end, geo_points, geo_kind):
+    import json as _json
+    db = SessionLocal()
+    try:
+        db.add(PlannedOutage(
+            provider="evn", city=city, area_text=area_text,
+            start_time=start, end_time=end, reason=None, source_url=None,
+            geo_points=_json.dumps(geo_points), geo_kind=geo_kind,
+        ))
+        db.commit()
+    finally:
+        db.close()
+
+
+def test_map_settlement_geocode_draws_village_circle(client):
+    from datetime import datetime, timedelta
+    now = datetime.now()
+    _seed_geo("с. Ягодово", "ТП 5 Ягодово", now, now + timedelta(hours=3),
+              [[42.11, 24.70]], "settlement")
+    data = client.get("/map").json()
+    o = next(x for x in data["outages"] if x["city"] == "с. Ягодово")
+    assert o["points"] == [[42.11, 24.70]]
+    assert o["point_radius_m"] == 800
+    assert abs(o["lat"] - 42.11) < 1e-6
+
+
+def test_map_quarter_beats_settlement_fallback(client):
+    # Plovdiv with a known quarter but geo_kind=settlement -> the кв. Тракия
+    # gazetteer zone must win (no regression to a whole-city settlement blob).
+    from datetime import datetime, timedelta
+    now = datetime.now()
+    _seed_geo("гр. Пловдив", "кв. Тракия", now, now + timedelta(hours=2),
+              [[42.1354, 24.7453]], "settlement")
+    data = client.get("/map").json()
+    o = next(x for x in data["outages"] if x["area_text"] == "кв. Тракия")
+    assert o["radius_m"] == 1600  # Тракия quarter zone
+    assert o["points"] is None    # settlement fallback not used
