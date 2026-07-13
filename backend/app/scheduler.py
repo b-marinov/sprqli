@@ -30,6 +30,10 @@ def scrape_job() -> None:
     try:
         added = store_records(db, records)
         logger.info("EVN scrape: %d records parsed, %d new", len(records), added)
+        from .geocode import backfill_geocodes
+
+        geocoded = backfill_geocodes(db)
+        logger.info("geocode backfill: %d outages processed", geocoded)
     finally:
         db.close()
 

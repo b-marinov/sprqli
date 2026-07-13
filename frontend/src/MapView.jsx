@@ -173,33 +173,53 @@ export default function MapView({
 
           {data?.outages.map((o) => {
             const hovered = hoveredId === o.id;
+            const tooltip = (
+              <Tooltip>
+                <b>{o.status === "active" ? "В момента: " : "Предстоящо: "}</b>
+                планово прекъсване
+                <br />
+                {fmtDateTime(o.start)} – {fmtDateTime(o.end)}
+                <br />
+                {o.city}: {o.area_text}
+              </Tooltip>
+            );
+            const style = {
+              color: COLORS[o.status],
+              fillColor: COLORS[o.status],
+              weight: 2,
+            };
+            // Geocoded streets -> one small circle per street instead of the
+            // settlement-wide zone. className must be a direct prop, not in
+            // pathOptions: react-leaflet applies pathOptions via Leaflet's
+            // setStyle(), which ignores className. The key remounts the circle
+            // when hover flips so the class is applied at creation.
+            if (o.points?.length) {
+              return o.points.map(([lat, lng], i) => (
+                <Circle
+                  key={`o-${o.id}-${i}-${hovered ? "pulse" : "still"}`}
+                  center={[lat, lng]}
+                  radius={o.point_radius_m}
+                  className={hovered ? "zone-pulse" : undefined}
+                  pathOptions={{ ...style, fillOpacity: 0.3 }}
+                >
+                  {tooltip}
+                </Circle>
+              ));
+            }
             return (
               <Circle
-                // className must be a direct prop (constructor option), not in
-                // pathOptions: react-leaflet applies pathOptions via Leaflet's
-                // setStyle(), which ignores className. The key remounts the
-                // circle when hover flips so the class is applied at creation.
                 key={`o-${o.id}-${hovered ? "pulse" : "still"}`}
                 center={[o.lat, o.lng]}
                 radius={o.radius_m}
                 className={hovered ? "zone-pulse" : undefined}
                 pathOptions={{
-                  color: COLORS[o.status],
-                  fillColor: COLORS[o.status],
+                  ...style,
                   fillOpacity: 0.18,
-                  weight: 2,
                   dashArray:
                     o.status === "upcoming" && !hovered ? "6 6" : undefined,
                 }}
               >
-                <Tooltip>
-                  <b>{o.status === "active" ? "В момента: " : "Предстоящо: "}</b>
-                  планово прекъсване
-                  <br />
-                  {fmtDateTime(o.start)} – {fmtDateTime(o.end)}
-                  <br />
-                  {o.city}: {o.area_text}
-                </Tooltip>
+                {tooltip}
               </Circle>
             );
           })}
