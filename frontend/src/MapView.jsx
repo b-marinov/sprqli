@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Circle,
   CircleMarker,
@@ -7,12 +7,12 @@ import {
   TileLayer,
   Tooltip,
   useMap,
+  useMapEvents,
 } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
-import { deleteReport, getGpsPosition, getMap, sendReport } from "./api.js";
+import { deleteReport, getGpsPosition, sendReport } from "./api.js";
 
 const PLOVDIV = [42.1354, 24.7453];
-const REFRESH_MS = 30_000;
 
 // Color code: red = crowd reports (вероятна авария), orange = active
 // planned outage, amber = upcoming planned outage, blue = you / your report.
@@ -21,6 +21,19 @@ const COLORS = {
   active: "#f97316",
   upcoming: "#f59e0b",
   me: "#2563eb",
+};
+
+const TILES = {
+  light: {
+    url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+    attribution:
+      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+  },
+  dark: {
+    url: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
+    attribution:
+      '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+  },
 };
 
 function fmtDateTime(iso) {
@@ -41,6 +54,18 @@ function Recenter({ pos, signal }) {
   return null;
 }
 
+// Reports the visible map area up so the outages panel can filter to it.
+function BoundsTracker({ onBounds }) {
+  const map = useMapEvents({
+    moveend: () => onBounds(map.getBounds()),
+    zoomend: () => onBounds(map.getBounds()),
+  });
+  useEffect(() => {
+    onBounds(map.getBounds());
+  }, [map, onBounds]);
+  return null;
+}
+
 function Legend() {
   const item = (color, label, extra = {}) => (
     <div className="flex items-center gap-2">
@@ -52,7 +77,7 @@ function Legend() {
     </div>
   );
   return (
-    <div className="absolute bottom-3 left-3 z-[1000] space-y-1 rounded-xl bg-white/90 p-3 text-xs shadow">
+    <div className="absolute bottom-3 left-3 z-[1000] space-y-1 rounded-xl bg-white/90 p-3 text-xs shadow dark:bg-slate-800/90 dark:text-slate-200">
       {item(COLORS.me, "Моята локация")}
       {item(COLORS.report, "Зона — вероятна авария (много сигнали)")}
       {item(COLORS.report, "Сигнал от потребител", { border: "2px solid #fff" })}
@@ -62,29 +87,18 @@ function Legend() {
   );
 }
 
-export default function MapView() {
-  const [data, setData] = useState(null);
-  const [error, setError] = useState(null);
+export default function MapView({
+  data,
+  error,
+  refresh,
+  dark,
+  hoveredId,
+  onBoundsChange,
+}) {
   const [gpsMsg, setGpsMsg] = useState(null);
   const [reporting, setReporting] = useState(false);
   const [myPos, setMyPos] = useState(null);
   const [recenter, setRecenter] = useState(0);
-  const timerRef = useRef(null);
-
-  const refresh = useCallback(async () => {
-    try {
-      setData(await getMap());
-      setError(null);
-    } catch (err) {
-      setError(err.message);
-    }
-  }, []);
-
-  useEffect(() => {
-    refresh();
-    timerRef.current = setInterval(refresh, REFRESH_MS);
-    return () => clearInterval(timerRef.current);
-  }, [refresh]);
 
   // Live "you are here" marker; auto-centers on the first fix.
   useEffect(() => {
@@ -137,44 +151,58 @@ export default function MapView() {
     }
   }
 
+  const tiles = dark ? TILES.dark : TILES.light;
+
   return (
     <div className="space-y-3">
-      <div className="relative overflow-hidden rounded-2xl border border-slate-300 shadow">
+      <div className="relative overflow-hidden rounded-2xl border border-slate-300 shadow dark:border-slate-700">
         <MapContainer
           center={PLOVDIV}
           zoom={12}
           style={{ height: "60vh", minHeight: 380 }}
           scrollWheelZoom
         >
+          {/* key remounts the layer when the theme flips */}
           <TileLayer
-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-            url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+            key={dark ? "dark" : "light"}
+            attribution={tiles.attribution}
+            url={tiles.url}
           />
           <Recenter pos={myPos} signal={recenter} />
+          <BoundsTracker onBounds={onBoundsChange} />
 
-          {data?.outages.map((o) => (
-            <Circle
-              key={`o-${o.id}`}
-              center={[o.lat, o.lng]}
-              radius={o.radius_m}
-              pathOptions={{
-                color: COLORS[o.status],
-                fillColor: COLORS[o.status],
-                fillOpacity: 0.18,
-                weight: 2,
-                dashArray: o.status === "upcoming" ? "6 6" : undefined,
-              }}
-            >
-              <Tooltip>
-                <b>{o.status === "active" ? "В момента: " : "Предстоящо: "}</b>
-                планово прекъсване
-                <br />
-                {fmtDateTime(o.start)} – {fmtDateTime(o.end)}
-                <br />
-                {o.city}: {o.area_text}
-              </Tooltip>
-            </Circle>
-          ))}
+          {data?.outages.map((o) => {
+            const hovered = hoveredId === o.id;
+            return (
+              <Circle
+                // className must be a direct prop (constructor option), not in
+                // pathOptions: react-leaflet applies pathOptions via Leaflet's
+                // setStyle(), which ignores className. The key remounts the
+                // circle when hover flips so the class is applied at creation.
+                key={`o-${o.id}-${hovered ? "pulse" : "still"}`}
+                center={[o.lat, o.lng]}
+                radius={o.radius_m}
+                className={hovered ? "zone-pulse" : undefined}
+                pathOptions={{
+                  color: COLORS[o.status],
+                  fillColor: COLORS[o.status],
+                  fillOpacity: 0.18,
+                  weight: 2,
+                  dashArray:
+                    o.status === "upcoming" && !hovered ? "6 6" : undefined,
+                }}
+              >
+                <Tooltip>
+                  <b>{o.status === "active" ? "В момента: " : "Предстоящо: "}</b>
+                  планово прекъсване
+                  <br />
+                  {fmtDateTime(o.start)} – {fmtDateTime(o.end)}
+                  <br />
+                  {o.city}: {o.area_text}
+                </Tooltip>
+              </Circle>
+            );
+          })}
 
           {/* Dense clusters of reports -> a single "probable outage" zone. */}
           {data?.report_zones?.map((z, i) => (
@@ -264,7 +292,7 @@ export default function MapView() {
         {myPos && (
           <button
             onClick={() => setRecenter((n) => n + 1)}
-            className="absolute right-3 top-3 z-[1000] rounded-xl bg-white/90 px-3 py-2 text-sm font-semibold text-slate-700 shadow hover:bg-white"
+            className="absolute right-3 top-3 z-[1000] rounded-xl bg-white/90 px-3 py-2 text-sm font-semibold text-slate-700 shadow hover:bg-white dark:bg-slate-800/90 dark:text-slate-200 dark:hover:bg-slate-700"
           >
             📍 Центрирай върху мен
           </button>
@@ -280,13 +308,17 @@ export default function MapView() {
       </button>
 
       {gpsMsg && (
-        <p className="rounded-xl bg-slate-200 p-3 text-sm text-slate-700">{gpsMsg}</p>
+        <p className="rounded-xl bg-slate-200 p-3 text-sm text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+          {gpsMsg}
+        </p>
       )}
       {error && (
-        <p className="rounded-xl bg-red-100 p-3 text-sm text-red-800">{error}</p>
+        <p className="rounded-xl bg-red-100 p-3 text-sm text-red-800 dark:bg-red-950 dark:text-red-300">
+          {error}
+        </p>
       )}
       {data && (
-        <p className="text-center text-xs text-slate-400">
+        <p className="text-center text-xs text-slate-400 dark:text-slate-500">
           {data.outages.length} планови прекъсвания ·{" "}
           {data.reports.length + (data.report_zones?.length ?? 0)} сигнала/зони
           (последния час) · обновява се на всеки 30 сек
