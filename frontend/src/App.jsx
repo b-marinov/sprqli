@@ -19,6 +19,9 @@ export default function App() {
         <footer className="mt-10 text-center text-xs text-slate-400">
           MVP: само електрозахранване, регион ЕР Юг (EVN). Данните за планови
           прекъсвания идват от официалния график на ЕРП; сигналите са анонимни.
+          <span className="mt-2 block text-slate-300">
+            v{__APP_VERSION__} · build {__BUILD_TIME__}
+          </span>
         </footer>
       </main>
     </div>
