@@ -7,7 +7,12 @@ HTTP calls are always monkeypatched; the throttle is asserted indirectly
 import pytest
 
 from app import geocode
-from app.geocode import extract_streets, geocode_street
+from app.geocode import (
+    extract_streets,
+    geocode_settlement,
+    geocode_street,
+    resolve_outage_geo,
+)
 
 
 # --- street extraction -------------------------------------------------------
@@ -112,3 +117,102 @@ def test_outage_points_combines_extraction_and_geocoding(db, monkeypatch):
 
     pts = geocode.outage_points(db, "УЛ. ХАН АСПАРУХ; УЛ. НЕПОЗНАТА", "гр. Карлово")
     assert pts == [(42.0, 24.0)]
+
+
+# --- settlement geocoding ----------------------------------------------------
+
+def test_geocode_settlement_caches(db, monkeypatch):
+    calls = []
+    monkeypatch.setattr(
+        geocode, "_nominatim_settlement", lambda city: calls.append(city) or (42.1, 24.7)
+    )
+    monkeypatch.setattr(geocode, "_throttle", lambda: None)
+
+    assert geocode_settlement(db, "с. Ягодово") == (42.1, 24.7)
+    assert geocode_settlement(db, "с. Ягодово") == (42.1, 24.7)  # cache hit
+    assert len(calls) == 1
+
+
+def test_geocode_settlement_negative_cached(db, monkeypatch):
+    calls = []
+    monkeypatch.setattr(
+        geocode, "_nominatim_settlement", lambda city: calls.append(1) or None
+    )
+    monkeypatch.setattr(geocode, "_throttle", lambda: None)
+
+    assert geocode_settlement(db, "с. Няма") is None
+    assert geocode_settlement(db, "с. Няма") is None
+    assert len(calls) == 1
+
+
+def test_settlement_and_street_caches_do_not_collide(db, monkeypatch):
+    monkeypatch.setattr(geocode, "_nominatim_lookup", lambda s, c: (1.0, 1.0))
+    monkeypatch.setattr(geocode, "_nominatim_settlement", lambda c: (2.0, 2.0))
+    monkeypatch.setattr(geocode, "_throttle", lambda: None)
+    # same textual key "ягодово" as street vs settlement must not clash
+    assert geocode_street(db, "Ягодово", "с. Ягодово") == (1.0, 1.0)
+    assert geocode_settlement(db, "с. Ягодово") == (2.0, 2.0)
+
+
+def test_nominatim_settlement_rejects_city_accepts_village(monkeypatch):
+    import io
+    import json as _json
+    from app import geocode as g
+
+    class _Resp:
+        def __init__(self, payload):
+            self._b = _json.dumps(payload).encode()
+        def read(self):
+            return self._b
+        def __enter__(self):
+            return self
+        def __exit__(self, *a):
+            return False
+
+    # A city result must be rejected (too big for an 800 m circle).
+    monkeypatch.setattr(
+        g.urllib.request, "urlopen",
+        lambda req, timeout=15: _Resp([{"class": "place", "type": "city",
+                                        "lat": "42.14", "lon": "24.75"}]),
+    )
+    assert g._nominatim_settlement("Пловдив") is None
+
+    # A village result is accepted.
+    monkeypatch.setattr(
+        g.urllib.request, "urlopen",
+        lambda req, timeout=15: _Resp([{"class": "place", "type": "village",
+                                        "lat": "42.11", "lon": "24.85"}]),
+    )
+    assert g._nominatim_settlement("Ягодово") == (42.11, 24.85)
+
+
+# --- resolve_outage_geo (streets win, else settlement, else empty) ----------
+
+def test_resolve_prefers_streets(db, monkeypatch):
+    monkeypatch.setattr(geocode, "_nominatim_lookup", lambda s, c: (42.6, 24.8))
+    monkeypatch.setattr(geocode, "_nominatim_settlement", lambda c: (0.0, 0.0))
+    monkeypatch.setattr(geocode, "_throttle", lambda: None)
+
+    points, kind = resolve_outage_geo(db, "УЛ. ХАН АСПАРУХ", "гр. Карлово")
+    assert kind == "streets"
+    assert points == [(42.6, 24.8)]
+
+
+def test_resolve_falls_back_to_settlement(db, monkeypatch):
+    monkeypatch.setattr(geocode, "_nominatim_lookup", lambda s, c: None)
+    monkeypatch.setattr(geocode, "_nominatim_settlement", lambda c: (42.11, 24.7))
+    monkeypatch.setattr(geocode, "_throttle", lambda: None)
+
+    points, kind = resolve_outage_geo(db, "ТП 5 Ягодово", "с. Ягодово")
+    assert kind == "settlement"
+    assert points == [(42.11, 24.7)]
+
+
+def test_resolve_empty_when_nothing_found(db, monkeypatch):
+    monkeypatch.setattr(geocode, "_nominatim_lookup", lambda s, c: None)
+    monkeypatch.setattr(geocode, "_nominatim_settlement", lambda c: None)
+    monkeypatch.setattr(geocode, "_throttle", lambda: None)
+
+    points, kind = resolve_outage_geo(db, "ТП без село", "неизвестно")
+    assert points == []
+    assert kind is None

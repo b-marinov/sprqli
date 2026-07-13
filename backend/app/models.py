@@ -28,9 +28,12 @@ class PlannedOutage(Base):
     region: Mapped[str | None] = mapped_column(Text, nullable=True)
     kec: Mapped[str | None] = mapped_column(Text, nullable=True)
     scraped_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
-    # JSON [[lat, lng], ...] of geocoded street points (filled by the geocode
-    # backfill after scraping); NULL = not yet geocoded / no streets found.
+    # JSON [[lat, lng], ...] of geocoded points (filled by the geocode backfill
+    # after scraping); NULL = not yet processed, "[]" = processed, none found.
     geo_points: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # How geo_points were resolved: 'streets' (small per-street circles) or
+    # 'settlement' (one village-level circle); NULL when none found.
+    geo_kind: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class GeocodeCache(Base):
