@@ -70,6 +70,10 @@ class MapOutage(BaseModel):
     lat: float
     lng: float
     radius_m: int
+    # Geocoded street points; when present the frontend draws small circles at
+    # each point instead of the settlement-wide zone (lat/lng = their centroid).
+    points: list[tuple[float, float]] | None = None
+    point_radius_m: int = 150
 
 
 class MapReport(BaseModel):

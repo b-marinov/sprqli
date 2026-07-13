@@ -28,6 +28,22 @@ class PlannedOutage(Base):
     region: Mapped[str | None] = mapped_column(Text, nullable=True)
     kec: Mapped[str | None] = mapped_column(Text, nullable=True)
     scraped_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    # JSON [[lat, lng], ...] of geocoded street points (filled by the geocode
+    # backfill after scraping); NULL = not yet geocoded / no streets found.
+    geo_points: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class GeocodeCache(Base):
+    """Street-geocoding results (incl. negative ones). Street locations are
+    stable, so entries never expire. Keyed by normalized 'city|street'."""
+
+    __tablename__ = "geocode_cache"
+
+    key: Mapped[str] = mapped_column(Text, primary_key=True)
+    found: Mapped[bool] = mapped_column(Integer)  # SQLite has no real bool
+    lat: Mapped[float | None] = mapped_column(Float, nullable=True)
+    lng: Mapped[float | None] = mapped_column(Float, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
 class UserReport(Base):

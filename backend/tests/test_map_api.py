@@ -126,3 +126,54 @@ def test_report_returns_id_and_delete_requires_owner(client):
     # The owner can.
     assert client.delete(f"/report/{rid}", params={"client_id": "A"}).status_code == 200
     assert client.get("/map").json()["reports"] == []
+
+
+def _seed_geocoded_outage(city, area_text, start, end, geo_points):
+    import json as _json
+    db = SessionLocal()
+    try:
+        db.add(
+            PlannedOutage(
+                provider="evn", city=city, area_text=area_text,
+                start_time=start, end_time=end, reason=None, source_url=None,
+                geo_points=_json.dumps(geo_points),
+            )
+        )
+        db.commit()
+    finally:
+        db.close()
+
+
+def test_map_outage_with_geocoded_streets_returns_points(client):
+    from datetime import datetime, timedelta
+    now = datetime.now()
+    pts = [[42.6399, 24.8138], [42.6412, 24.8021]]
+    _seed_geocoded_outage("гр. Карлово", "БУЛ. ОСВОБОЖДЕНИЕ; УЛ. ХАН АСПАРУХ",
+                          now + timedelta(days=2), now + timedelta(days=2, hours=8),
+                          pts)
+    data = client.get("/map").json()
+    o = next(x for x in data["outages"] if x["city"] == "гр. Карлово")
+    assert o["points"] == pts
+    assert o["point_radius_m"] == 150
+    # centroid of the two street points, not the gazetteer town centre
+    assert abs(o["lat"] - 42.64055) < 1e-4
+    assert o["radius_m"] == 300
+
+
+def test_map_geocoded_outage_outside_gazetteer_still_appears(client):
+    from datetime import datetime, timedelta
+    now = datetime.now()
+    _seed_geocoded_outage("с. Никое Село", "УЛ. ЕДНА", now, now + timedelta(hours=2),
+                          [[41.99, 25.01]])
+    data = client.get("/map").json()
+    assert any(x["city"] == "с. Никое Село" for x in data["outages"])
+
+
+def test_map_empty_geo_points_falls_back_to_gazetteer(client):
+    from datetime import datetime, timedelta
+    now = datetime.now()
+    _seed_geocoded_outage("гр. Карлово", "ТП 3", now, now + timedelta(hours=2), [])
+    data = client.get("/map").json()
+    o = next(x for x in data["outages"] if x["area_text"] == "ТП 3")
+    assert o["points"] is None
+    assert o["radius_m"] == 2500  # whole-town gazetteer circle

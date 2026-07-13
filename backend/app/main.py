@@ -1,3 +1,4 @@
+import json
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 
@@ -181,9 +182,20 @@ def outage_map(
         .where(PlannedOutage.end_time >= now)
         .order_by(PlannedOutage.start_time)
     ):
-        place = locate(o.city, o.area_text)
-        if place is None:
-            continue  # not in the gazetteer yet — shown in /check but not on the map
+        # Geocoded street points win over the settlement-wide gazetteer circle;
+        # they also let outages outside the gazetteer appear on the map.
+        points: list[tuple[float, float]] = (
+            json.loads(o.geo_points) if o.geo_points else []
+        )
+        if points:
+            lat = sum(p[0] for p in points) / len(points)
+            lng = sum(p[1] for p in points) / len(points)
+            radius_m = 300
+        else:
+            place = locate(o.city, o.area_text)
+            if place is None:
+                continue  # not in the gazetteer — shown in /check, not on the map
+            lat, lng, radius_m = place.lat, place.lng, place.radius_m
         outages.append(
             MapOutage(
                 id=o.id,
@@ -196,9 +208,10 @@ def outage_map(
                 region=o.region,
                 kec=o.kec,
                 status="active" if o.start_time <= now else "upcoming",
-                lat=place.lat,
-                lng=place.lng,
-                radius_m=place.radius_m,
+                lat=lat,
+                lng=lng,
+                radius_m=radius_m,
+                points=points or None,
             )
         )
 
