@@ -54,6 +54,19 @@ class Settings:
             "https://www.elyug.bg/oldservices/ec_ep/abschaltung_bg/",
         )
     )
+    # Local Ollama used to extract structured records from the free-form address
+    # prose. host.docker.internal reaches the host from inside the container.
+    ollama_url: str = field(
+        default_factory=lambda: os.environ.get(
+            "OLLAMA_URL", "http://host.docker.internal:11434"
+        )
+    )
+    ollama_model: str = field(
+        default_factory=lambda: os.environ.get("OLLAMA_MODEL", "qwen3.5:9b-q8_0")
+    )
+    llm_extract_timeout_s: int = field(
+        default_factory=lambda: int(os.environ.get("LLM_EXTRACT_TIMEOUT_S", "60"))
+    )
 
 
 settings = Settings()

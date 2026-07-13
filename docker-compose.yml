@@ -10,6 +10,13 @@ services:
       # Scraping is off by default; verify the provider's terms before enabling.
       SCRAPE_ENABLED: ${SCRAPE_ENABLED:-false}
       EVN_PLANNED_OUTAGES_URL: ${EVN_PLANNED_OUTAGES_URL:-https://www.elyug.bg/Customers/Planned_shutdowns.aspx}
+      # Local Ollama on the host extracts structured records from the address
+      # prose; host.docker.internal reaches the host from the container.
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3.5:9b-q8_0}
+    extra_hosts:
+      # Makes host.docker.internal resolve on non-Desktop Docker engines too.
+      - "host.docker.internal:host-gateway"
     volumes:
       - sqlite-data:/data
     healthcheck:

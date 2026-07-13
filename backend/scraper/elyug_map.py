@@ -1,4 +1,4 @@
-"""Parser + scraper for the elyug.bg planned-outage "map" data.
+"""Scraper for the elyug.bg planned-outage "map" data.
 
 The public page https://www.elyug.bg/Customers/Planned_shutdowns.aspx is only a
 CMS wrapper; the actual outage list lives in an embedded legacy iframe
@@ -11,16 +11,11 @@ image-map of Bulgaria. Clicking a region navigates to a static per-region page
 
 Each page is a flat run of ``<tr><td>label</td><td>value</td></tr>`` groups with
 the fields ``Област`` / ``КЕЦ`` / ``Адрес(и)`` / ``Срок на изключването от / до``
-/ ``Дата(и) на изключването`` (the last two labels arrive as HTML numeric
-entities, which BeautifulSoup decodes). A date is a range ``D.M.YYYY до D.M.YYYY``
-(single-day = same date twice); a multi-day range is expanded into one record per
-day, skipping weekends when the entry says "само в работни дни".
-
-The address text is highly variable — a clean ``С. ТОПОЛОВО, ОБЛ. ПЛОВДИВ``, a
-plain street list, prose, or a place name with no ``с./гр.`` prefix — so we keep
-the *whole* address as ``area_text`` (that is what makes street/village
-containment matching work) and fall back ``city`` to the province when no
-settlement can be extracted, rather than dropping the entry.
+/ ``Дата(и) на изключването``. This module splits a page into per-entry field
+groups (``_group_entries``) and hands each entry's free-form ``Адрес(и)`` prose
+to the local LLM extractor (``scraper.llm_extract``), which returns structured
+records. Extraction of the messy prose is the LLM's job; splitting the page and
+de-duplicating across regions stays here.
 
 ``parse_map_outages`` works on pasted text (manual ingestion) or page HTML.
 ``fetch_map_outages`` scrapes the 9 live region pages.
@@ -28,12 +23,12 @@ settlement can be extracted, rather than dropping the entry.
 
 import logging
 import re
-from datetime import date, datetime, timedelta
 
 import requests
 from bs4 import BeautifulSoup
 
 from .base import PlannedOutageRecord
+from .llm_extract import extract_outages
 
 logger = logging.getLogger(__name__)
 
@@ -59,33 +54,17 @@ _LABEL_RE = re.compile(
     re.IGNORECASE,
 )
 
-# Times use ":" ("08:00"); dates use "." ("13.07.2026"). Keeping the time
-# pattern colon-only means date digits are never mistaken for a time.
-_TIME_RE = re.compile(r"(\d{1,2}):(\d{2})")
-_DATE_RE = re.compile(r"(\d{1,2})\.(\d{1,2})\.(\d{4})")
-
-# Settlement immediately before ", обл." — the strongest signal for the town,
-# e.g. "С. ТОПОЛОВО, ОБЛ. ПЛОВДИВ" -> type "с", name "ТОПОЛОВО".
-_SETTLEMENT_RE = re.compile(r"\b(гр|с)\.\s*([^,\d]+?)\s*,\s*обл\.", re.IGNORECASE)
-# Fallback: any "гр./с. Name" token (last one wins).
-_SETTLEMENT_FALLBACK_RE = re.compile(r"\b(гр|с)\.\s*([А-Яа-яA-Za-z][^,\.\d]*)", re.IGNORECASE)
-# Type words that may trail a fallback settlement name ("С. СТРЯМА УЛ. ..." ->
-# name "Стряма", not "Стряма Ул").
-_TRAILING_TYPE_WORDS = {"ул", "бул", "кв", "жк", "бл", "пл", "ж"}
-
-_WORKING_DAYS_RE = re.compile(r"само\s+в\s+работни\s+дни", re.IGNORECASE)
-# Markers at which the reason text stops (start of the date/time run).
-_REASON_CUT_RES = [
-    re.compile(r"\bот\s+\d{1,2}\.\d{1,2}\.\d{4}", re.IGNORECASE),  # "от 13.07.2026"
-    re.compile(r"\bот\s+\d{1,2}:\d{2}", re.IGNORECASE),  # "от 08:00"
-    re.compile(r"\d{1,2}\.\d{1,2}\.\d{4}"),  # bare date
-]
-
 
 def _to_text(source: str) -> str:
-    """Accept HTML or plain text; return plain text with labels intact."""
+    """Accept HTML or plain text; return plain text with labels intact.
+
+    ``<script>``/``<style>`` are dropped first so leaked classic-ASP source
+    (e.g. ``Recordset1.Fields.Item(...)``) never pollutes the extracted text."""
     if re.search(r"<[a-zA-Z/]", source):
-        return BeautifulSoup(source, "html.parser").get_text(" ", strip=True)
+        soup = BeautifulSoup(source, "html.parser")
+        for tag in soup(["script", "style"]):
+            tag.decompose()
+        return soup.get_text(" ", strip=True)
     return source
 
 
@@ -109,146 +88,26 @@ def _group_entries(text: str) -> list[dict[str, str]]:
     return entries
 
 
-def _titlecase_bg(name: str) -> str:
-    return " ".join(part.capitalize() for part in name.split())
-
-
-def _extract_city(address: str) -> str | None:
-    """Best-effort settlement ("с. Тополово" / "гр. Пловдив") from the address.
-
-    Returns None when no ``гр./с.`` token is present (caller falls back to the
-    province)."""
-    m = _SETTLEMENT_RE.search(address)
-    if m:
-        return f"{m.group(1).lower()}. {_titlecase_bg(m.group(2).strip())}"
-    matches = list(_SETTLEMENT_FALLBACK_RE.finditer(address))
-    if not matches:
-        return None
-    m = matches[-1]
-    tokens = m.group(2).split()
-    # Drop a trailing type word so "С. СТРЯМА УЛ. ..." -> "Стряма".
-    while len(tokens) > 1 and tokens[-1].lower().strip(".") in _TRAILING_TYPE_WORDS:
-        tokens.pop()
-    return f"{m.group(1).lower()}. {_titlecase_bg(' '.join(tokens))}"
-
-
-def _extract_area_text(address: str) -> str:
-    """The full affected-address text. Kept whole (not just the settlement) so
-    street/village containment matching in ``app.matching`` finds any place
-    named in the announcement."""
-    return " ".join(address.split()).strip(" ,.")
-
-
-def _extract_reason(address: str) -> str | None:
-    cut = len(address)
-    for pat in _REASON_CUT_RES:
-        m = pat.search(address)
-        if m:
-            cut = min(cut, m.start())
-    reason = address[:cut]
-    reason = re.sub(r"^\s*поради\s+", "", reason, flags=re.IGNORECASE)
-    reason = " ".join(reason.split()).strip(" ,.")
-    return reason or None
-
-
-def _extract_times(*sources: str) -> tuple[tuple[int, int], tuple[int, int]] | None:
-    for src in sources:
-        if not src:
-            continue
-        found = _TIME_RE.findall(src)
-        if len(found) >= 2:
-            (sh, sm), (eh, em) = found[0], found[1]
-            return (int(sh), int(sm)), (int(eh), int(em))
-    return None
-
-
-def _extract_dates(dates_field: str, address: str) -> tuple[list[date], bool]:
-    """Return (dates, is_range). Prefers the 'Дата(и)' field; falls back to the
-    'от … до …' dates inside the address."""
-    source = dates_field if _DATE_RE.search(dates_field or "") else address
-    raw = _DATE_RE.findall(source)
-    dates = [date(int(y), int(mo), int(d)) for d, mo, y in raw]
-    is_range = bool(re.search(r"\bдо\b", source, re.IGNORECASE)) and len(dates) >= 2
-    return dates, is_range
-
-
-def _expand(
-    dates: list[date],
-    is_range: bool,
-    times: tuple[tuple[int, int], tuple[int, int]] | None,
-    working_only: bool,
-) -> list[tuple[datetime, datetime]]:
-    (sh, sm), (eh, em) = times if times else ((0, 0), (23, 59))
-    if is_range and len(dates) >= 2:
-        days = []
-        day = min(dates)
-        last = max(dates)
-        while day <= last:
-            days.append(day)
-            day += timedelta(days=1)
-    else:
-        days = dates
-
-    windows: list[tuple[datetime, datetime]] = []
-    for day in days:
-        if working_only and day.weekday() >= 5:  # Sat/Sun
-            continue
-        start = datetime(day.year, day.month, day.day, sh, sm)
-        end = datetime(day.year, day.month, day.day, eh, em)
-        if end < start:  # overnight window
-            end += timedelta(days=1)
-        windows.append((start, end))
-    return windows
-
-
-def _entry_to_records(
-    entry: dict[str, str], source_url: str | None
-) -> list[PlannedOutageRecord]:
-    address = entry.get("address", "")
-    if not address:
-        return []
-    region = entry.get("region") or None
-    # Never drop an entry: when no settlement is in the address, fall back to the
-    # province so the outage still surfaces (matched via area_text containment).
-    city = _extract_city(address) or (_titlecase_bg(region) if region else None)
-    if not city:
-        return []
-    area_text = _extract_area_text(address)
-    reason = _extract_reason(address)
-    kec = entry.get("kec") or None
-    times = _extract_times(entry.get("term", ""), address)
-    dates, is_range = _extract_dates(entry.get("dates", ""), address)
-    if not dates:
-        return []
-    working_only = bool(_WORKING_DAYS_RE.search(address))
-
-    records = []
-    for start, end in _expand(dates, is_range, times, working_only):
-        records.append(
-            PlannedOutageRecord(
-                provider=PROVIDER_ID,
-                city=city,
-                area_text=area_text,
-                start_time=start,
-                end_time=end,
-                reason=reason,
-                source_url=source_url,
-                raw_text=address,
-                region=region,
-                kec=kec,
-            )
-        )
-    return records
-
-
 def parse_map_outages(
     source: str, source_url: str | None = None
 ) -> list[PlannedOutageRecord]:
+    """Parse page HTML or pasted text into outage records via the LLM extractor.
+
+    Entries whose ``Адрес(и)`` the LLM cannot process are skipped (logged in
+    ``llm_extract``); records are de-duplicated across entries."""
     text = _to_text(source)
     records: list[PlannedOutageRecord] = []
     seen: set[tuple] = set()
     for entry in _group_entries(text):
-        for rec in _entry_to_records(entry, source_url):
+        address = entry.get("address", "")
+        if not address:
+            continue
+        for rec in extract_outages(
+            address,
+            region=entry.get("region") or None,
+            kec=entry.get("kec") or None,
+            source_url=source_url,
+        ):
             key = (rec.city, rec.area_text, rec.start_time)
             if key in seen:
                 continue
