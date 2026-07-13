@@ -37,6 +37,8 @@ def _migrate(eng) -> None:
     with eng.begin() as conn:
         if "geo_points" not in cols:
             conn.execute(text("ALTER TABLE planned_outages ADD COLUMN geo_points TEXT"))
+        if "source_hash" not in cols:
+            conn.execute(text("ALTER TABLE planned_outages ADD COLUMN source_hash TEXT"))
         if "geo_kind" not in cols:
             conn.execute(text("ALTER TABLE planned_outages ADD COLUMN geo_kind TEXT"))
             # One-time reconciliation (runs only when the column is first added):

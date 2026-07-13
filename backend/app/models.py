@@ -9,8 +9,11 @@ from .db import Base
 class PlannedOutage(Base):
     __tablename__ = "planned_outages"
     __table_args__ = (
+        # Identity is anchored on the stable *source* text hash, not the
+        # LLM-transcribed area_text (which varies between scrapes), so the same
+        # announcement doesn't re-insert every cycle.
         UniqueConstraint(
-            "provider", "city", "area_text", "start_time", name="uq_outage_identity"
+            "provider", "city", "start_time", "source_hash", name="uq_outage_identity"
         ),
     )
 
@@ -27,6 +30,9 @@ class PlannedOutage(Base):
     # sentence-format records are unaffected.
     region: Mapped[str | None] = mapped_column(Text, nullable=True)
     kec: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # SHA-1 of the stable source announcement text (pre-LLM), used as the dedup
+    # identity so re-scrapes with different LLM transcription don't duplicate.
+    source_hash: Mapped[str | None] = mapped_column(Text, nullable=True)
     scraped_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     # JSON [[lat, lng], ...] of geocoded points (filled by the geocode backfill
     # after scraping); NULL = not yet processed, "[]" = processed, none found.
