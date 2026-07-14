@@ -43,6 +43,12 @@ def test_extract_returns_empty_when_no_street_tokens():
     assert extract_streets("ТП 5 Ягодово, източна част на селото") == []
 
 
+def test_extract_handles_quoted_names_and_ranges():
+    # ВиК notices quote street names and use "ул. X до ул. Y" ranges.
+    text = 'ул. "Авксентий Велешки" до ул."Крали Марко"'
+    assert extract_streets(text) == ["Авксентий Велешки", "Крали Марко"]
+
+
 # --- geocoding with cache ----------------------------------------------------
 
 @pytest.fixture()

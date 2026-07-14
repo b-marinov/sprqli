@@ -41,11 +41,13 @@ MIN_SECONDS_BETWEEN_CALLS = 1.1
 # Prefix so settlement cache keys never collide with street keys ('city|street').
 _SETTLEMENT_KEY = "#settlement#"
 
-# "ул. Хан Аспарух", "бул. Освобождение", "пл. Централен" — the name runs
-# until a separator (;,.) or a house-number marker (№/N/бл.).
+# "ул. Хан Аспарух", 'бул. „Освобождение"', 'ул. "Крали Марко"' — the name runs
+# until a separator (;,.), a quote, the word "до", or a house-number marker
+# (№/N/бл.). ВиК notices quote street names heavily, so a closing quote must end
+# the name.
 _STREET_RE = re.compile(
-    r"\b(?:ул|бул|пл)\.\s*[„\"']?([А-Яа-я0-9][А-Яа-я0-9\s\-]*?)"
-    r"(?=\s*(?:№|N\b|бл\.|[;,.]|$))",
+    r"\b(?:ул|бул|пл)\.\s*[„\"'“]?([А-Яа-я0-9][А-Яа-я0-9\s\-]*?)"
+    r"(?=\s*(?:№|N\b|бл\.|до\b|[;,.„\"'“”]|$))",
     re.IGNORECASE,
 )
 
