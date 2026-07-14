@@ -63,6 +63,21 @@ def test_reingesting_identical_records_adds_nothing():
     assert db.query(PlannedOutage).count() == 1
 
 
+def test_utility_is_persisted_and_water_coexists_with_power():
+    db = _fresh_db()
+    power = _rec("ул. Тест", "УЛ ТЕСТ")  # utility defaults to 'power'
+    water = PlannedOutageRecord(
+        provider="vik_plovdiv", city="гр. Садово", area_text="ул. Тест",
+        start_time=datetime(2026, 7, 17, 8, 30),
+        end_time=datetime(2026, 7, 17, 17, 0), reason=None,
+        source_url="src", raw_text="УЛ ТЕСТ", utility="water",
+    )
+    assert store_records(db, [power]) == 1
+    assert store_records(db, [water]) == 1  # same city/time, different provider
+    rows = {r.provider: r.utility for r in db.query(PlannedOutage).all()}
+    assert rows == {"evn": "power", "vik_plovdiv": "water"}
+
+
 def test_missing_raw_text_falls_back_to_area_text_identity():
     """Legacy/sentence records without raw_text still dedupe on area_text."""
     db = _fresh_db()

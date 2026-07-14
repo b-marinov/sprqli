@@ -59,6 +59,7 @@ class DeleteResponse(BaseModel):
 class MapOutage(BaseModel):
     id: int
     provider: str
+    utility: str = "power"  # 'power' | 'water'
     city: str
     area_text: str
     start: datetime

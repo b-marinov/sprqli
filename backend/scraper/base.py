@@ -12,6 +12,9 @@ class PlannedOutageRecord:
     reason: str | None
     source_url: str | None
     raw_text: str | None = None
+    # 'power' (electricity, EVN) or 'water' (ВиК). Distinguishes the utility for
+    # display; the provider field carries the concrete operator.
+    utility: str = "power"
     # Only the elyug map/label format carries these; the sentence parser
     # leaves them None.
     region: str | None = None  # Област (province), e.g. "ПЛОВДИВ"

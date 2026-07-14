@@ -18,18 +18,26 @@ logger = logging.getLogger(__name__)
 
 def scrape_job() -> None:
     from scraper.elyug_map import fetch_map_outages
+    from scraper.vik import fetch_water_outages
 
-    try:
-        # The outage data lives in the legacy per-region pages; fetch_map_outages
-        # GETs all 9 ЕР-Юг region pages (windows-1251) and parses them.
-        records = fetch_map_outages(settings.evn_shutdowns_base_url)
-    except Exception:
-        logger.exception("EVN scrape failed")
-        return
     db = SessionLocal()
     try:
-        added = store_records(db, records)
-        logger.info("EVN scrape: %d records parsed, %d new", len(records), added)
+        # Electricity (EVN). A failure here must not stop the water scrape.
+        try:
+            power = fetch_map_outages(settings.evn_shutdowns_base_url)
+            added = store_records(db, power)
+            logger.info("EVN scrape: %d records parsed, %d new", len(power), added)
+        except Exception:
+            logger.exception("EVN scrape failed")
+
+        # Water (ВиК Пловдив) — one small page.
+        try:
+            water = fetch_water_outages()
+            added = store_records(db, water)
+            logger.info("ViK scrape: %d records parsed, %d new", len(water), added)
+        except Exception:
+            logger.exception("ViK scrape failed")
+
         from .geocode import backfill_geocodes
 
         geocoded = backfill_geocodes(db)

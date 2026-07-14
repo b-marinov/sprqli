@@ -86,6 +86,10 @@ def extract_outages(
     source_url: str | None = None,
     term: str | None = None,
     dates: str | None = None,
+    system_prompt: str | None = None,
+    default_city: str | None = None,
+    provider: str = PROVIDER_ID,
+    utility: str = "power",
 ) -> list[PlannedOutageRecord]:
     """Extract structured outage records from one entry.
 
@@ -102,14 +106,17 @@ def extract_outages(
         return []
     message = _build_message(blob, term, dates)
     try:
-        data = _ollama_chat(message)
+        data = _ollama_chat(message, system_prompt or SYSTEM_PROMPT)
     except Exception:
         logger.warning(
             "LLM extract failed (region=%s): %.80s", region, blob, exc_info=True
         )
         return []
     try:
-        return _map_outages(data, region, kec, source_url, raw_text=blob)
+        return _map_outages(
+            data, region, kec, source_url, raw_text=blob,
+            default_city=default_city, provider=provider, utility=utility,
+        )
     except (KeyError, ValueError, TypeError):
         logger.warning(
             "LLM returned unmappable data (region=%s): %.200s", region, data
@@ -128,7 +135,7 @@ def _build_message(blob: str, term: str | None, dates: str | None) -> str:
     return "\n".join(parts)
 
 
-def _ollama_chat(blob: str) -> dict:
+def _ollama_chat(blob: str, system_prompt: str = SYSTEM_PROMPT) -> dict:
     """POST the blob to Ollama's chat API and return the parsed JSON content.
 
     ``think`` is disabled because the default model is a reasoning model whose
@@ -137,7 +144,7 @@ def _ollama_chat(blob: str) -> dict:
     payload = {
         "model": settings.ollama_model,
         "messages": [
-            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "system", "content": system_prompt},
             {"role": "user", "content": blob},
         ],
         "format": OUTPUT_SCHEMA,
@@ -161,10 +168,13 @@ def _map_outages(
     kec: str | None,
     source_url: str | None,
     raw_text: str,
+    default_city: str | None = None,
+    provider: str = PROVIDER_ID,
+    utility: str = "power",
 ) -> list[PlannedOutageRecord]:
     records: list[PlannedOutageRecord] = []
     for outage in data["outages"]:
-        settlement = (outage.get("settlement") or "").strip()
+        settlement = (outage.get("settlement") or "").strip() or (default_city or "")
         if not settlement:
             continue
         area = (outage.get("area") or "").strip() or settlement
@@ -187,7 +197,7 @@ def _map_outages(
         for start, end in windows:
             records.append(
                 PlannedOutageRecord(
-                    provider=PROVIDER_ID,
+                    provider=provider,
                     city=settlement,
                     area_text=area,
                     start_time=start,
@@ -197,6 +207,7 @@ def _map_outages(
                     raw_text=raw_text,
                     region=region,
                     kec=kec,
+                    utility=utility,
                 )
             )
     return records

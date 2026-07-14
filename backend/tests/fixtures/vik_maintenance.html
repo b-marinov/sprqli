@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+
+	<title>
+					www.vik.bg			</title>
+
+	<meta name="keywords" content="" />
+	<meta name="description" content="" />
+	<meta name="Author" content="" />
+	<meta name="publisher" content="Idit" />
+
+	<meta name="revisit-after" content="10 days" />
+	<meta http-equiv="pragma" content="no-cache" />
+
+	<meta name="Robots" content="index, follow" />
+	<meta name="Content-Language" content="bg" />
+	<meta http-equiv="pragma" content="no-cache" />
+	<meta name="publisher" content="Idit" />
+	<meta name="SKYPE_TOOLBAR" content="SKYPE_TOOLBAR_PARSER_COMPATIBLE">
+
+	<link href='http://fonts.googleapis.com/css?family=Roboto+Condensed:400,300,700&amp;subset=latin,cyrillic' rel='stylesheet' type='text/css' />
+	<link href="https://www.vik.bg/data/css/styles.css?v=1.1" rel="stylesheet" type="text/css" media="screen" />
+	<link href="https://www.vik.bg/data/css/print.css" rel="stylesheet" type="text/css" media="print" />
+	<link href="https://www.vik.bg/data/css/messages.css" rel="stylesheet" type="text/css" media="screen" />
+
+	<script type="text/javascript">
+		var data_server = 'https://www.vik.bg/data/';
+	</script>
+	<script type="text/javascript" src="https://www.vik.bg/data/js/jquery.min.js"></script>
+	<script type="text/javascript" src="https://www.vik.bg/data/js/html5shiv-printshiv.js"></script>
+	<script type="text/javascript" src="https://www.vik.bg/data/js/jquery.sudoSlider.min.js"></script>
+	<script type="text/javascript" src="https://www.vik.bg/data/js/aplication.js"></script>
+    <script type="text/javascript" src="https://www.vik.bg/data/js/mailmask.js"></script>
+	<script>
+      	$(document).ready(function() {
+			/***********************************************************************************************************************
+DOCUMENT: includes/javascript.js
+DEVELOPED BY: Ryan Stemkoski
+COMPANY: Zipline Interactive
+EMAIL: ryan@gozipline.com
+PHONE: 509-321-2849
+DATE: 3/26/2009
+UPDATED: 3/25/2010
+DESCRIPTION: This is the JavaScript required to create the accordion style menu.  Requires jQuery library
+NOTE: Because of a bug in jQuery with IE8 we had to add an IE stylesheet hack to get the system to work in all browsers. I hate hacks but had no choice :(.
+************************************************************************************************************************/
+$(document).ready(function() {
+
+	//ACCORDION BUTTON ACTION (ON CLICK DO THE FOLLOWING)
+	$('.accordionButton').click(function() {
+
+		//REMOVE THE ON CLASS FROM ALL BUTTONS
+		$('.accordionButton').removeClass('on');
+
+		//NO MATTER WHAT WE CLOSE ALL OPEN SLIDES
+	 	$('.accordionContent').slideUp('normal');
+
+		//IF THE NEXT SLIDE WASN'T OPEN THEN OPEN IT
+		if($(this).next().is(':hidden') == true) {
+
+			//ADD THE ON CLASS TO THE BUTTON
+			$(this).addClass('on');
+
+			//OPEN THE SLIDE
+			$(this).next().slideDown('normal');
+		 }
+
+	 });
+
+
+	/*** REMOVE IF MOUSEOVER IS NOT REQUIRED ***/
+
+	//ADDS THE .OVER CLASS FROM THE STYLESHEET ON MOUSEOVER
+	$('.accordionButton').mouseover(function() {
+		$(this).addClass('over');
+
+	//ON MOUSEOUT REMOVE THE OVER CLASS
+	}).mouseout(function() {
+		$(this).removeClass('over');
+	});
+
+	/*** END REMOVE IF MOUSEOVER IS NOT REQUIRED ***/
+
+
+	/********************************************************************************************************************
+	CLOSES ALL S ON PAGE LOAD
+	********************************************************************************************************************/
+	$('.accordionContent').hide();
+
+});
+
+		});
+    </script>
+	<!--[if IE]>
+	<script type="text/javascript" src="js/pie_ie.js"></script>
+	<![endif]-->
+
+</head>
+<body>
+
+	
+<div id="container">
+  <header>
+    <div id="headerContent">
+      <h1 class="logo">
+      	<a href="/" title="Водоснабдяване и канализация ЕООД">
+      		<img src="https://www.vik.bg/data/images/vik.png" alt="Водоснабдяване и канализация ЕООД" />
+      		<span>Водоснабдяване и канализация ЕООД</span>
+      	</a>
+      </h1>
+      <blockquote>Водоснабдяване и канализация ЕООД - Пловдив Всекидневна грижа за Вас!</blockquote>
+      <div class="header-phones">
+     <div class="phone-block">
+    <span class="label">Контактен център</span>
+    <span class="phone">032 / 605 660</span>
+     </div>
+    <div class="phone-block">
+    <span class="label">Телефон за аварии</span>
+    <span class="phone">0800 / 16157</span>
+  </div> 
+</div>
+     
+      <nav>
+        <ul id="navi">
+          <li ><a href="/" title="Начало">Начало</a></li>
+
+                    	<li >
+          		<a href="/pages/VIK-uslugi.html" title="ВИК услуги">ВИК услуги</a>
+          	</li>
+          
+                    	<li >
+          		<a href="/pages/Tzeni-i-plashtaniya.html" title="Цени и плащания">Цени и плащания</a>
+          	</li>
+          
+                    	<li>
+          		<a href="https://idocs.vik.bg/Default.aspx" title="">ВИК ONLINE</a>
+          	</li>
+          
+          <li ><a href="/bulletin/" title="Аварии" >Аварии</a></li>
+
+          <li >
+          	<a href="/public-procurement/" title="Профил на купувача">Профил на купувача</a>
+          	<ul>
+          		          			<li><a href="/public-procurement/?category=1" title="">Процедури по ЗОП</a></li>
+          		          			<li><a href="/public-procurement/?category=2" title="">Обяви</a></li>
+          		          			<li><a href="/public-procurement/?category=3" title="">Общи</a></li>
+          						<li class="subrecord">
+					<a href="/public-procurement-old/" title="Профил на купувача до 15.04.16 г.">Профил на купувача до 15.04.16 г.</a>
+				</li>
+				          			<li class="subrecord"><a href="/public-procurement-old/?category=1" title="">Процедури по ЗОП</a></li>
+          		          			<li class="subrecord"><a href="/public-procurement-old/?category=2" title="">Публични покани</a></li>
+          		          			<li class="subrecord"><a href="/public-procurement-old/?category=3" title="">Общи</a></li>
+          		          	</ul>
+          </li>
+
+          <li ><a href="/contacts/" title="Връзка с нас" >Връзка с нас</a></li>
+        </ul>
+      </nav>
+      <!-- end of navigation -->
+    </div>
+  </header>
+  <!--End of header-->
+
+  <div id="contentContainer">
+
+    <ul id="breadcrumb">
+      <li><a href="/" title="Начало">Начало <span>&nbsp;</span></a></li>
+
+            				<li class="active">Планови ремонти</li>
+      	          </ul>
+
+    <form id="search" method="post" action="#">
+      <input type="submit" class="button" value="Търси" />
+      <input type="text" class="search_text" name="q" />
+    </form>
+
+    <div class="clear"></div>
+    <aside>
+      <ul id="naviAdd">
+        <li >
+        	<a href="/news/" title="Новини">Новини</a>
+        </li>
+		  <li >
+			  <a href="/jobs/" title="Работа">Работа</a>
+		  </li>
+        <li class="active">
+        	<a href="/maintenance/" title="Планови ремонти">Планови ремонти</a>
+        </li>
+        
+        
+        
+        <li >
+        	<a href="https://vik.bg/data/State/ТАБЛИЦА.pdf" title="Режим на водата">Режим на водата</a>
+        </li>
+        
+
+        <li >
+        	<a href="javascript:;" title="Документи">Документи</a>
+							<ul>
+											<li >
+							<a href="/documents/1/" title="Заявления и декларации">Заявления и декларации</a>
+						</li>
+											<li >
+							<a href="/documents/2/" title="Нормативна база">Нормативна база</a>
+						</li>
+											<li >
+							<a href="/documents/3/" title="Други">Други</a>
+						</li>
+									</ul>
+			        </li>
+
+		
+        
+                <li >
+        	<a href="/pages/Kachestvo-na-vodata.html" title="Качество на водата">Качество на водата</a>
+        </li>
+        
+        <li >
+        	<a href="/public-procurement/" title="Профил на купувача">Профил на купувача</a>
+          	<ul>
+          		          			<li><a href="/public-procurement/?category=1" title="">Процедури по ЗОП</a></li>
+          		          			<li><a href="/public-procurement/?category=2" title="">Обяви</a></li>
+          		          			<li><a href="/public-procurement/?category=3" title="">Общи</a></li>
+          		          	</ul>
+        </li>
+
+		<li class="two-rows">
+        	<a href="/public-procurement-old/" title="Профил на купувача до 15.04.16 г.">Профил на купувача до 15.04.16 г.</a>
+          	<ul>
+          		          			<li><a href="/public-procurement-old/?category=1" title="">Процедури по ЗОП</a></li>
+          		          			<li><a href="/public-procurement-old/?category=2" title="">Публични покани</a></li>
+          		          			<li><a href="/public-procurement-old/?category=3" title="">Общи</a></li>
+          		          	</ul>
+        </li>
+
+                <li >
+        	<a href="/pages/Sertifikati.html" title="Сертификати">Сертификати</a>
+        </li>
+        
+        
+                <li >
+        	<a href="/pages/VIK-raioni.html" title="ВИК райони и графици">ВИК райони и графици</a>
+        </li>
+        
+		<li>
+        	<a href="https://idocs.vik.bg/Collectors.aspx" title="Инкасатори">Инкасатори</a>
+        </li>
+
+        
+        
+                <li >
+        	<a href="/pages/Polezni-vrazki.html" title="Полезни връзки">Полезни връзки</a>
+        </li>
+        
+                        <li >
+                  <a href="/pages/Priemno-vreme.html" title="Приемно време">Приемно време</a>
+              </li>
+          
+                <li >
+        	<a href="/pages/Za-nas.html" title="За нас">За нас</a>
+        </li>
+        
+                <li >
+        	<a href="/pages/Chesto-zadavani-vaprosi.html" title="FAQ">FAQ</a>
+        </li>
+        
+              </ul>
+      <!-- end of naviAdd -->
+
+    <!--  <div class="layout w245">
+        <h3>ВИК Онлайн</h3>
+        <form id="login" method="post" action="https://idocs.vik.bg/Login.aspx">
+          <input type="text" class="login_name" name="name" title="Имейл" />
+          <input type="password" class="login_pass" name="pass" title="Парола" />
+          <input type="submit" class="button" value="Вход" />
+        </form>
+        <ul class="loginRegister">
+        	<li><a href="https://idocs.vik.bg/Registration.aspx" title="Регистрация">Регистрация</a></li>
+            <li><a href="https://idocs.vik.bg/ForgottenPassword.aspx" title="Забравена парола">Забравена парола</a></li>
+        </ul>
+      </div> -->
+      <!-- end of Електронни фактури -->
+
+      <div class="layout w245">
+        <h3>Уважаеми клиенти,</h3>
+        <p>Уведомяваме ви, че при неплащане на дължими суми към "ВиК ЕООД" гр. Пловдив, в срок от 30 дни, предоставянето на ВиК услуги ще бъде преустановено и дължимите суми, ще бъдат търсени по съдебен ред, поради което ще бъдете обременени с допълнителни съдебни разноски.</p>
+      </div>
+      <!-- end of Уважаеми клиенти -->
+
+		<div class="layout w245">
+    
+      <a href="/news/view/Proekt--BG16FFPR002-7001-0002-bdquoIzgrazhdane-doizgrazhdane-rekonstruktziya-na-vodosnabditelni-i-kanalizatzionni-sistemi-vklyuchitelno-i-PSOV-za-aglomeratzii-mezhdu-5-000-i-10-000-ekv-zh-v-obosobenata-teritoriya-obsluzhvana-ot-bdquoViKrdquo-EOOD-gr-Plovd.html" 
+       class="blue-button ">
+        ПРОЕКТ № BG16FFPR002-7.001-0002
+    </a>
+    
+    <a href="/news/view/PROEKT--BG16FFPR002-1001-0003-bdquoDOIZGRAZhDANE-I-REKONSTRUKTzIYa-NA-VODOSNABDITELNI-I-KANALIZATzIONNI-SISTEMI-V-OBOSOBENA-TERITORIYa-OBSLUZhVANA-OT-bdquoVIKrdquo-EOOD-GR-PLOVDIV-BALGARIYa-ndash-ETAP-ldquo.html" 
+       class="blue-button ">
+        ПРОЕКТ № BG16FFPR002-1.001-0003
+    </a>
+
+   </div>
+
+
+    </aside>
+    <!-- end of aside-->
+
+    <section id="contentMain">
+	<article class="layout w676">
+	<header>
+	  <h2>Планови ремонти</h2>
+	</header>
+	<div class="contentBox">
+		
+						
+				<h3><a href="/maintenance/view/NARUShENO-VODOPODAVANE-V-GRPLOVDIV-NA-15-072026G.html">НАРУШЕНО ВОДОПОДАВАНЕ В ГР.ПЛОВДИВ НА 15. 07.2026Г.</a></h3>
+  				<p><p></p><p>"ВиК" ЕООД&nbsp; гр. Пловдив уведомява своите потребители, че на 15.07.2026 г. (сряда), поради изграждане на нови водопроводни връзки от външна фирма на ул. "Доктор Г.М. Димитров" , участъка от ул."Авксентий Велешки " до ул."Крали Марко", водоподаването в района ще бъде нарушено за времето от 09:00ч. до 17:00ч.</p><p>Дружеството се извинява предварително за създаденото временно неудобство.</p><br><p></p></p>
+  				<ul>
+    				<li>Публикувано на: 14-Юли-2026</li>
+  				</ul>
+
+  				<div class="hr"></div>
+  			
+				<h3><a href="/maintenance/view/NARUShENO-VODOPODAVANE-V-GRPLOVDIV-NA-4072026G.html">НАРУШЕНО ВОДОПОДАВАНЕ В ГР.ПЛОВДИВ НА 4.07.2026Г.</a></h3>
+  				<p><p><p>"ВиК" ЕООД&nbsp; гр. Пловдив уведомява своите потребители, че на 04.07.2026 г. (събота), поради изграждане на нови водопроводни връзки от външна фирма на ул. "Карловско шосе" до бензиностанция "Shell", водоподаването в района на ремонтната дейност ще бъде нарушено за времето от 09:00ч. до 19:00ч.</p><p>Дружеството се извинява предварително за създаденото временно неудобство.</p><br></p></p>
+  				<ul>
+    				<li>Публикувано на: 01-Юли-2026</li>
+  				</ul>
+
+  				<div class="hr"></div>
+  			
+				<h3><a href="/maintenance/view/NARUShENO-VODOPODAVANE-V-GRPLOVDIV-NA-02072026.html">НАРУШЕНО ВОДОПОДАВАНЕ В ГР.ПЛОВДИВ НА 02.07.2026</a></h3>
+  				<p>"ВиК" ЕООД&nbsp; гр. Пловдив уведомява своите потребители, че на 02.07.2026 г. (четвъртък), поради реконструкция и преместване на довеждащ водопровод в Източна индустриална зона до кръстовището на "Скобелева майка" от външна фирма, ще бъде намалено водоподаването в следните зони: район Изток, район Тракия, високите етажи на града и части от район Централен&nbsp; за времето от 8:00 до 17:00 ч. Др ..</p>
+  				<ul>
+    				<li>Публикувано на: 30-Юни-2026</li>
+  				</ul>
+
+  				<div class="hr"></div>
+  			
+				<h3><a href="/maintenance/view/NARUShENO-VODOPODAVANE-V-GRSAEDINENIE-NA-30062026G.html">НАРУШЕНО ВОДОПОДАВАНЕ В ГР.СЪЕДИНЕНИЕ НА 30.06.2026Г.</a></h3>
+  				<p><p><p>"ВиК" ЕООД&nbsp; гр. Пловдив уведомява своите потребители,че на 30.06.2026г.(вторник) ,поради аварирал довеждащ водопровод от ПС Съединение<span style="background-color: initial;">&nbsp;към гр. Съединение,водоподаването в града ще бъде нарушено за времето от 08:30ч. до 16:30ч.</span></p><p>Дружеството се извинява предварително за създаденото временно неудобство.</p><br></p></p>
+  				<ul>
+    				<li>Публикувано на: 29-Юни-2026</li>
+  				</ul>
+
+  				<div class="hr"></div>
+  			
+				<h3><a href="/maintenance/view/NARUShENO-VODOPODAVANE-V-GRPLOVDIV-NA-23062026G.html">НАРУШЕНО ВОДОПОДАВАНЕ В ГР.ПЛОВДИВ НА 23.06.2026Г.</a></h3>
+  				<p><p><p>"ВиК" ЕООД&nbsp; гр. Пловдив уведомява своите потребители,че на 23.06.2026г.(вторник) ,поради направа на нов водопровод от външна фирма на ул."Рая" №77В,водоподаването в района ще бъде нарушено за времето от 08:30ч. до 17:30ч.</p><p>Дружеството се извинява предварително за създаденото временно неудобство.</p><br></p></p>
+  				<ul>
+    				<li>Публикувано на: 22-Юни-2026</li>
+  				</ul>
+
+  				
+  			  			</div>
+	<div class="footerContent">
+		<ul class="paging"><li><a href="/maintenance/?p=1" class="num  active">1</a></li><li><a href="/maintenance/?p=2" class="num ">2</a></li><li><a href="/maintenance/?p=3" class="num ">3</a></li><li><span>...</span></li><li><a class="num" href="/maintenance/?p=232">232</a></li><li><a href="/maintenance/?p=2"  title="" class="num">&rsaquo;</a></li></ul>	</div>
+</article>
+<!-- end of цени и плащания -->	</section>
+    <!-- end of section -->
+
+    <div class="clear"></div>
+  </div>
+  <!-- end of contentContainer -->
+  <div id="push"></div>
+  <!--End of push-->
+</div>
+<!--End of container-->
+<footer>
+  <div class="footerContent">
+    <div class="slogan">
+      <h3>Водоснабдяване и канализация ЕООД - Пловдив</h3>
+        <a href="/news/view/Proekt--BG16FFPR002-7001-0002-bdquoIzgrazhdane-doizgrazhdane-rekonstruktziya-na-vodosnabditelni-i-kanalizatzionni-sistemi-vklyuchitelno-i-PSOV-za-aglomeratzii-mezhdu-5-000-i-10-000-ekv-zh-v-obosobenata-teritoriya-obsluzhvana-ot-bdquoViKrdquo-EOOD-gr-Plovd.html">
+            <img src="https://www.vik.bg/data/images/1.jpg" class="pic1" />
+        </a>
+        <a href="/news/view/PROEKT--BG16FFPR002-1001-0003-bdquoDOIZGRAZhDANE-I-REKONSTRUKTzIYa-NA-VODOSNABDITELNI-I-KANALIZATzIONNI-SISTEMI-V-OBOSOBENA-TERITORIYa-OBSLUZhVANA-OT-bdquoVIKrdquo-EOOD-GR-PLOVDIV-BALGARIYa-ndash-ETAP-ldquo.html">
+            <img src="https://www.vik.bg/data/images/2.jpg" class="pic2" />
+        </a>
+    </div>
+    <!-- end of slogan -->
+    <div class="sitemap">
+      <h3>Карта на страницата</h3>
+      <ul>
+        <li class="left"><a href="/" title="Начало" >Начало</a></li>
+
+                <li class="right">
+        	<a href="/pages/Tzeni-i-plashtaniya.html" title="Цени и плащания">Цени и плащания</a>
+        </li>
+      	
+        <li class="left"><a href="/bulletin/" title="Повреди">Повреди</a></li>
+
+        
+                <li class="left">
+        	<a href="/pages/Obshti-usloviya.html" title="Общи условия">Общи условия</a>
+        </li>
+        
+        <li class="right"><a href="/contacts/" title="Контакти" >Контакти</a></li>
+      </ul>
+    </div>
+    <!-- end of sitemap -->
+    <div class="contactUs">
+      <h3>Свържете се с нас</h3>
+      <ul>
+        <li class="phone">032 / 605 660</li>
+        <li class="address">
+          <address>бул. "6-ти септември" No. 250</address>
+        </li>
+      </ul>
+    </div>
+    <!-- OP Banner -->
+<div class="banner">
+    <a href="https://www.eufunds.bg/bg/opos" target="_blank"><img src="data/images/vik300_Final.gif"></a>
+</div>
+    
+
+    <!-- end of contact us -->
+    <div class="clear"></div>
+    <a href="http://www.idit.bg" class="idit" rel="external" title="Уеб дизайн от IDIT WEB"><img src="/data/images/idit.png" alt="">Уеб дизайн  от <span>IDIT WEB</span></a>
+    <p class="copy">&copy; 2013 "Водоснабдяване и Канализация" ЕООД - Пловдив.</p>
+    <div class="clear"></div>
+  </div>
+  <!-- end of footer content -->
+
+
+</footer>
+<!--End of footer-->
+
+			<script>
+  (function(i,s,o,g,r,a,m){i['GoogleAnalyticsobject']=r;i[r]=i[r]||function(){
+  (i[r].q=i[r].q||[]).push(arguments)},i[r].l=1*new Date();a=s.createElement(o),
+  m=s.getElementsByTagName(o)[0];a.async=1;a.src=g;m.parentNode.insertBefore(a,m)
+  })(window,document,'script','//www.google-analytics.com/analytics.js','ga');
+
+  ga('create', 'UA-12791302-40', 'auto');
+  ga('send', 'pageview');
+
+</script>	
+</body>
+</html>

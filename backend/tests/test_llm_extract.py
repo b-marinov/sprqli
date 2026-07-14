@@ -115,7 +115,7 @@ def test_build_message_omits_absent_fields():
 
 def test_extract_maps_model_output(monkeypatch):
     monkeypatch.setattr(
-        llm_extract, "_ollama_chat", lambda blob: {"outages": [_outage()]}
+        llm_extract, "_ollama_chat", lambda blob, sp=None: {"outages": [_outage()]}
     )
     recs = extract_outages("some blob", region="ПЛОВДИВ", source_url="src")
     assert len(recs) == 1
@@ -135,7 +135,7 @@ def test_extract_skips_entry_on_ollama_error(monkeypatch, caplog):
 
 def test_extract_skips_entry_on_bad_schema(monkeypatch):
     # Model returned JSON missing the required 'outages' key.
-    monkeypatch.setattr(llm_extract, "_ollama_chat", lambda blob: {"wrong": []})
+    monkeypatch.setattr(llm_extract, "_ollama_chat", lambda blob, sp=None: {"wrong": []})
     assert extract_outages("blob") == []
 
 

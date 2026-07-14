@@ -18,7 +18,9 @@ class PlannedOutage(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    provider: Mapped[str] = mapped_column(Text)  # 'evn' | 'electrohold' | 'energo_pro'
+    provider: Mapped[str] = mapped_column(Text)  # 'evn' | 'vik_plovdiv' | …
+    # 'power' (electricity) or 'water' (ВиК) — drives map colour/icon/filter.
+    utility: Mapped[str] = mapped_column(Text, server_default="power")
     city: Mapped[str] = mapped_column(Text)
     # Raw text of the affected streets/quarters exactly as announced.
     area_text: Mapped[str] = mapped_column(Text)

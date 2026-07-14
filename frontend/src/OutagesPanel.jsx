@@ -14,6 +14,11 @@ function dayKey(iso) {
   return new Date(iso).toDateString();
 }
 
+function dotColor(o) {
+  if (o.utility === "water") return o.status === "active" ? "#0891b2" : "#22d3ee";
+  return o.status === "active" ? "#f97316" : "#f59e0b";
+}
+
 function dayLabel(iso) {
   const d = new Date(iso);
   const today = new Date();
@@ -28,10 +33,18 @@ function dayLabel(iso) {
   });
 }
 
-export default function OutagesPanel({ data, bounds, hoveredId, onHover }) {
+export default function OutagesPanel({
+  data,
+  bounds,
+  hoveredId,
+  onHover,
+  utilityFilter = "all",
+}) {
   const [expandedId, setExpandedId] = useState(null);
   const groups = useMemo(() => {
-    const all = data?.outages ?? [];
+    const all = (data?.outages ?? []).filter(
+      (o) => utilityFilter === "all" || o.utility === utilityFilter
+    );
     const visible = bounds
       ? all.filter((o) => bounds.contains([o.lat, o.lng]))
       : all;
@@ -46,7 +59,7 @@ export default function OutagesPanel({ data, bounds, hoveredId, onHover }) {
       else byDay.push({ key, label: dayLabel(o.start), items: [o] });
     }
     return byDay;
-  }, [data, bounds]);
+  }, [data, bounds, utilityFilter]);
 
   const total = groups.reduce((n, g) => n + g.items.length, 0);
 
@@ -100,11 +113,13 @@ export default function OutagesPanel({ data, bounds, hoveredId, onHover }) {
                       }`}
                     >
                       <div className="flex items-center gap-2">
+                        <span aria-hidden className="shrink-0">
+                          {o.utility === "water" ? "💧" : "⚡"}
+                        </span>
                         <span
                           aria-hidden
-                          className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${
-                            o.status === "active" ? "bg-orange-500" : "bg-amber-400"
-                          }`}
+                          className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: dotColor(o) }}
                         />
                         <span className="font-semibold text-slate-800 dark:text-slate-100">
                           {fmtTime(o.start)}–{fmtTime(o.end)}

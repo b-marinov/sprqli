@@ -37,6 +37,7 @@ def store_records(db: Session, records) -> int:
         db.add(
             PlannedOutage(
                 provider=rec.provider,
+                utility=getattr(rec, "utility", "power"),
                 city=rec.city,
                 area_text=rec.area_text,
                 start_time=rec.start_time,

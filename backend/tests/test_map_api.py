@@ -216,3 +216,23 @@ def test_map_quarter_beats_settlement_fallback(client):
     o = next(x for x in data["outages"] if x["area_text"] == "кв. Тракия")
     assert o["radius_m"] == 1600  # Тракия quarter zone
     assert o["points"] is None    # settlement fallback not used
+
+
+def test_map_includes_water_utility(client):
+    from datetime import datetime, timedelta
+    import json as _json
+    now = datetime.now()
+    db = SessionLocal()
+    try:
+        db.add(PlannedOutage(
+            provider="vik_plovdiv", utility="water", city="гр. Пловдив",
+            area_text="ул. Рая", start_time=now, end_time=now + timedelta(hours=3),
+            reason=None, source_url="src",
+            geo_points=_json.dumps([[42.14, 24.75]]), geo_kind="streets",
+        ))
+        db.commit()
+    finally:
+        db.close()
+    data = client.get("/map").json()
+    w = next(o for o in data["outages"] if o["provider"] == "vik_plovdiv")
+    assert w["utility"] == "water"

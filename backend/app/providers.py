@@ -37,6 +37,14 @@ PROVIDERS = [
         ],
         "implemented": False,
     },
+    {
+        "id": "vik_plovdiv",
+        "name": "ВиК Пловдив (вода)",
+        "planned_outages_url": "https://www.vik.bg/maintenance/",
+        "regions": ["Пловдив"],
+        "utility": "water",
+        "implemented": True,
+    },
 ]
 
 
