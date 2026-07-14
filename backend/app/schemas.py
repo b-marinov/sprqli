@@ -75,6 +75,9 @@ class MapOutage(BaseModel):
     # each point instead of the settlement-wide zone (lat/lng = their centroid).
     points: list[tuple[float, float]] | None = None
     point_radius_m: int = 150
+    # True when only the whole settlement is known (no street/quarter/village
+    # precision) — the map draws a faint "approximate" zone, not a solid disc.
+    approximate: bool = False
 
 
 class MapReport(BaseModel):

@@ -236,3 +236,18 @@ def test_map_includes_water_utility(client):
     data = client.get("/map").json()
     w = next(o for o in data["outages"] if o["provider"] == "vik_plovdiv")
     assert w["utility"] == "water"
+
+
+def test_map_marks_whole_city_fallback_approximate(client):
+    from datetime import datetime, timedelta
+    now = datetime.now()
+    # No street/quarter match -> whole-city fallback -> approximate.
+    _seed_outage("гр. Пловдив", "ТП КОС Патарник", now, now + timedelta(hours=2))
+    # A known district resolves precisely -> not approximate.
+    _seed_outage("гр. Пловдив", "кв. Район Запад, БКТП Х",
+                 now, now + timedelta(hours=2))
+    outs = {o["area_text"]: o for o in client.get("/map").json()["outages"]}
+    assert outs["ТП КОС Патарник"]["approximate"] is True
+    assert outs["ТП КОС Патарник"]["radius_m"] == 5000
+    assert outs["кв. Район Запад, БКТП Х"]["approximate"] is False
+    assert outs["кв. Район Запад, БКТП Х"]["radius_m"] == 2000

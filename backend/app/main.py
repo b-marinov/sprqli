@@ -190,6 +190,7 @@ def outage_map(
         # the settlement fallback so Plovdiv's кв.-level zones don't regress.
         map_points = None
         point_radius_m = 150
+        approximate = False
         if o.geo_kind == "streets" and points:
             lat = sum(p[0] for p in points) / len(points)
             lng = sum(p[1] for p in points) / len(points)
@@ -203,7 +204,11 @@ def outage_map(
             map_points = points
             point_radius_m = 800
         elif place is not None:
+            # Only the whole settlement is known — no street/quarter precision.
+            # Flag it so the map draws a faint "approximate" zone instead of a
+            # solid disc over the entire city.
             lat, lng, radius_m = place.lat, place.lng, place.radius_m
+            approximate = True
         else:
             continue  # not locatable — shown in /check, not on the map
         outages.append(
@@ -224,6 +229,7 @@ def outage_map(
                 radius_m=radius_m,
                 points=map_points,
                 point_radius_m=point_radius_m,
+                approximate=approximate,
             )
         )
 

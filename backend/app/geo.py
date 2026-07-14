@@ -33,6 +33,14 @@ PLACES: list[Place] = [
     Place("Пловдив", "Столипиново", 42.1470, 24.7850, 1200),
     Place("Пловдив", "Западен", 42.1380, 24.7180, 1400),
     Place("Пловдив", "Южен", 42.1200, 24.7450, 1500),
+    # Administrative districts as phrased in announcements ("кв. Район Запад"):
+    # district-level zones so these don't fall back to the whole-city circle.
+    # Centroids from OSM/Nominatim (boundary/administrative).
+    Place("Пловдив", "Район Запад", 42.1222, 24.6848, 2000),
+    Place("Пловдив", "Район Север", 42.1695, 24.7420, 2000),
+    Place("Пловдив", "Район Изток", 42.1508, 24.7853, 2000),
+    Place("Пловдив", "Район Централен", 42.1420, 24.7448, 2000),
+    Place("Пловдив", "Район Юг", 42.1126, 24.7331, 2000),
     # Околни населени места (ЕР Юг)
     Place("Асеновград", None, 42.0116, 24.8746, 3000),
     Place("Марково", None, 42.0770, 24.7000, 1500),

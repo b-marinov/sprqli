@@ -52,3 +52,21 @@ def test_haversine_sanity():
     # Пловдив център до Тракия ≈ 2-3 км
     d = haversine_m(42.1421, 24.7492, 42.1436, 24.7721)
     assert 1500 < d < 3000
+
+
+def test_locate_plovdiv_district_from_rayon_phrasing():
+    # "кв. Район Запад …" must resolve to the district zone, not the 5000 m
+    # whole-city circle that made the map paint all of Plovdiv orange.
+    p = locate("гр. Пловдив", "кв. Район Запад, БКТП Дор Нед")
+    assert p is not None
+    assert p.area == "Район Запад"
+    assert p.radius_m <= 2200
+
+    north = locate("гр. Пловдив", "кв. Район Север, БКТП Скай")
+    assert north is not None and north.area == "Район Север"
+
+
+def test_locate_plovdiv_whole_city_when_no_district():
+    # A bare city reference still falls back to the city centroid.
+    p = locate("гр. Пловдив", "ТП КОС Патарник")
+    assert p is not None and p.area is None

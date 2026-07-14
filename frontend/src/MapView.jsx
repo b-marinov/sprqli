@@ -232,9 +232,14 @@ export default function MapView({
                 className={hovered ? "zone-pulse" : undefined}
                 pathOptions={{
                   ...style,
-                  fillOpacity: 0.18,
+                  // Approximate (whole-city) zones stay faint + dashed so they
+                  // read as "somewhere here", not a solid outage over the city.
+                  fillOpacity: o.approximate ? 0.05 : 0.18,
+                  weight: o.approximate ? 1.5 : 2,
                   dashArray:
-                    o.status === "upcoming" && !hovered ? "6 6" : undefined,
+                    o.approximate || (o.status === "upcoming" && !hovered)
+                      ? "4 8"
+                      : undefined,
                 }}
               >
                 {tooltip}
