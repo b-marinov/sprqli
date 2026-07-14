@@ -64,7 +64,7 @@ def test_providers_lookup(client):
     r = client.get("/providers", params={"city": "Пловдив"})
     assert r.status_code == 200
     data = r.json()
-    assert len(data["providers"]) == 3
+    assert len(data["providers"]) == 4  # 3 ЕРП + ViK (water)
     assert data["for_city"]["id"] == "evn"
 
 

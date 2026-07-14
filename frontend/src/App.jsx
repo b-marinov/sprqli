@@ -3,11 +3,18 @@ import MapView from "./MapView.jsx";
 import OutagesPanel from "./OutagesPanel.jsx";
 import { useMapData, useTheme } from "./hooks.js";
 
+const UTILITY_FILTERS = [
+  { id: "all", label: "Всички" },
+  { id: "power", label: "⚡ Ток" },
+  { id: "water", label: "💧 Вода" },
+];
+
 export default function App() {
   const { dark, toggle } = useTheme();
   const { data, error, refresh } = useMapData();
   const [bounds, setBounds] = useState(null);
   const [hoveredId, setHoveredId] = useState(null);
+  const [utilityFilter, setUtilityFilter] = useState("all");
 
   const onBoundsChange = useCallback((b) => setBounds(b), []);
 
@@ -31,7 +38,30 @@ export default function App() {
           </p>
         </header>
 
-        <section className="mt-6 lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-4">
+        <div className="mt-6 flex justify-center">
+          <div
+            role="group"
+            aria-label="Филтър по услуга"
+            className="inline-flex rounded-xl border border-slate-300 bg-white p-1 text-sm shadow-sm dark:border-slate-700 dark:bg-slate-900"
+          >
+            {UTILITY_FILTERS.map((f) => (
+              <button
+                key={f.id}
+                onClick={() => setUtilityFilter(f.id)}
+                aria-pressed={utilityFilter === f.id}
+                className={`rounded-lg px-3 py-1.5 font-medium transition-colors ${
+                  utilityFilter === f.id
+                    ? "bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900"
+                    : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <section className="mt-4 lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-4">
           <MapView
             data={data}
             error={error}
@@ -39,6 +69,7 @@ export default function App() {
             dark={dark}
             hoveredId={hoveredId}
             onBoundsChange={onBoundsChange}
+            utilityFilter={utilityFilter}
           />
           <div className="mt-4 lg:mt-0">
             <OutagesPanel
@@ -46,6 +77,7 @@ export default function App() {
               bounds={bounds}
               hoveredId={hoveredId}
               onHover={setHoveredId}
+              utilityFilter={utilityFilter}
             />
           </div>
         </section>

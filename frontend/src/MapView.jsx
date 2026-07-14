@@ -20,8 +20,18 @@ const COLORS = {
   report: "#dc2626",
   active: "#f97316",
   upcoming: "#f59e0b",
+  water_active: "#0891b2",
+  water_upcoming: "#22d3ee",
   me: "#2563eb",
 };
+
+// Colour by utility + status (power = orange/amber, water = teal/cyan).
+function outageColor(o) {
+  if (o.utility === "water") {
+    return o.status === "active" ? COLORS.water_active : COLORS.water_upcoming;
+  }
+  return o.status === "active" ? COLORS.active : COLORS.upcoming;
+}
 
 const TILES = {
   light: {
@@ -81,8 +91,10 @@ function Legend() {
       {item(COLORS.me, "Моята локация")}
       {item(COLORS.report, "Зона — вероятна авария (много сигнали)")}
       {item(COLORS.report, "Сигнал от потребител", { border: "2px solid #fff" })}
-      {item(COLORS.active, "Планово прекъсване — в момента")}
-      {item(COLORS.upcoming, "Планово прекъсване — предстоящо")}
+      {item(COLORS.active, "⚡ Ток — в момента")}
+      {item(COLORS.upcoming, "⚡ Ток — предстоящо")}
+      {item(COLORS.water_active, "💧 Вода — в момента")}
+      {item(COLORS.water_upcoming, "💧 Вода — предстоящо")}
     </div>
   );
 }
@@ -94,6 +106,7 @@ export default function MapView({
   dark,
   hoveredId,
   onBoundsChange,
+  utilityFilter = "all",
 }) {
   const [gpsMsg, setGpsMsg] = useState(null);
   const [reporting, setReporting] = useState(false);
@@ -171,12 +184,17 @@ export default function MapView({
           <Recenter pos={myPos} signal={recenter} />
           <BoundsTracker onBounds={onBoundsChange} />
 
-          {data?.outages.map((o) => {
+          {data?.outages
+            .filter((o) => utilityFilter === "all" || o.utility === utilityFilter)
+            .map((o) => {
             const hovered = hoveredId === o.id;
+            const color = outageColor(o);
+            const what =
+              o.utility === "water" ? "на водата 💧" : "на тока ⚡";
             const tooltip = (
               <Tooltip>
                 <b>{o.status === "active" ? "В момента: " : "Предстоящо: "}</b>
-                планово прекъсване
+                прекъсване {what}
                 <br />
                 {fmtDateTime(o.start)} – {fmtDateTime(o.end)}
                 <br />
@@ -184,8 +202,8 @@ export default function MapView({
               </Tooltip>
             );
             const style = {
-              color: COLORS[o.status],
-              fillColor: COLORS[o.status],
+              color,
+              fillColor: color,
               weight: 2,
             };
             // Geocoded streets -> one small circle per street instead of the

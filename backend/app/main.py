@@ -210,6 +210,7 @@ def outage_map(
             MapOutage(
                 id=o.id,
                 provider=o.provider,
+                utility=o.utility,
                 city=o.city,
                 area_text=o.area_text,
                 start=o.start_time,
