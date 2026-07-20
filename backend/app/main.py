@@ -4,14 +4,15 @@ from datetime import datetime, timedelta
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from . import scraperuns
 from .config import settings
 from .db import get_db, init_db
 from .geo import cluster_points, haversine_m, locate, nearest_place, round_coord
 from .matching import find_planned_outage
-from .models import PlannedOutage, UserReport
+from .models import PlannedOutage, ScrapeRun, UserReport
 from .normalize import normalize_text, strip_type_words
 from .providers import PROVIDERS, provider_for_city
 from .rate_limit import client_ip, hash_ip, hash_token, is_rate_limited
@@ -23,9 +24,13 @@ from .schemas import (
     MapReportZone,
     MapResponse,
     NearbyReportsOut,
+    ParserStatus,
     PlannedOutageOut,
     ReportIn,
     ReportResponse,
+    ScrapeRunLog,
+    ScrapeTriggerResponse,
+    StatusResponse,
 )
 
 
@@ -305,6 +310,72 @@ def providers(city: str | None = Query(default=None)):
         match = provider_for_city(city)
         return {"providers": PROVIDERS, "for_city": match}
     return {"providers": PROVIDERS}
+
+
+@app.post("/scrape/{provider}", response_model=ScrapeTriggerResponse, status_code=202)
+def trigger_scrape(provider: str):
+    """Kick off a scrape in the background. 409 if that parser is already
+    running — refreshing twice must not pile up work."""
+    try:
+        run_id = scraperuns.start_scrape(provider)
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"Непознат парсер: {provider}")
+    if run_id is None:
+        raise HTTPException(status_code=409, detail="Парсерът вече се изпълнява.")
+    return ScrapeTriggerResponse(run_id=run_id)
+
+
+# Display names for the status panel, by provider id.
+_PARSER_NAMES = {
+    "evn": "⚡ Електроразпределение Юг (EVN)",
+    "vik_plovdiv": "💧 ВиК Пловдив",
+}
+
+
+@app.get("/status", response_model=StatusResponse)
+def status(db: Session = Depends(get_db)):
+    """Per-parser health, counts and the recent run log."""
+    now = datetime.now()
+    active = scraperuns.running_providers()
+
+    parsers: list[ParserStatus] = []
+    for provider_id, name in _PARSER_NAMES.items():
+        last = db.scalars(
+            select(ScrapeRun)
+            .where(ScrapeRun.provider == provider_id, ScrapeRun.status != "running")
+            .order_by(ScrapeRun.started_at.desc())
+            .limit(1)
+        ).first()
+        current = db.scalar(
+            select(func.count(PlannedOutage.id)).where(
+                PlannedOutage.provider == provider_id,
+                PlannedOutage.end_time >= now,
+            )
+        )
+        parsers.append(ParserStatus(
+            provider=provider_id,
+            name=name,
+            running=provider_id in active,
+            last_started=last.started_at if last else None,
+            last_finished=last.finished_at if last else None,
+            last_status=last.status if last else None,
+            last_parsed=last.parsed if last else None,
+            last_added=last.added if last else None,
+            last_error=last.error if last else None,
+            current_outages=current or 0,
+        ))
+
+    recent = db.scalars(
+        select(ScrapeRun).order_by(ScrapeRun.started_at.desc()).limit(10)
+    ).all()
+    return StatusResponse(
+        ollama_ok=scraperuns.ollama_reachable(),
+        parsers=parsers,
+        recent_runs=[ScrapeRunLog(
+            provider=r.provider, started_at=r.started_at, finished_at=r.finished_at,
+            status=r.status, parsed=r.parsed or 0, added=r.added or 0, error=r.error,
+        ) for r in recent],
+    )
 
 
 @app.get("/healthz")

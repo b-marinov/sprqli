@@ -106,3 +106,37 @@ class MapResponse(BaseModel):
     reports: list[MapReport]
     report_zones: list[MapReportZone] = []
     generated_at: datetime
+
+
+class ParserStatus(BaseModel):
+    provider: str
+    name: str
+    running: bool
+    last_started: datetime | None = None
+    last_finished: datetime | None = None
+    last_status: str | None = None  # 'ok' | 'failed' | None (never run)
+    last_parsed: int | None = None
+    last_added: int | None = None
+    last_error: str | None = None
+    current_outages: int = 0
+
+
+class ScrapeRunLog(BaseModel):
+    provider: str
+    started_at: datetime
+    finished_at: datetime | None = None
+    status: str
+    parsed: int = 0
+    added: int = 0
+    error: str | None = None
+
+
+class StatusResponse(BaseModel):
+    ollama_ok: bool
+    parsers: list[ParserStatus]
+    recent_runs: list[ScrapeRunLog]
+
+
+class ScrapeTriggerResponse(BaseModel):
+    ok: bool = True
+    run_id: int
