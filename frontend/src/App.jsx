@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import MapView from "./MapView.jsx";
 import OutagesPanel from "./OutagesPanel.jsx";
+import StatusPanel from "./StatusPanel.jsx";
 import { useMapData, useTheme } from "./hooks.js";
 
 const UTILITY_FILTERS = [
@@ -81,6 +82,8 @@ export default function App() {
             />
           </div>
         </section>
+
+        <StatusPanel />
 
         <footer className="mt-10 text-center text-xs text-slate-400 dark:text-slate-600">
           MVP: само електрозахранване, регион ЕР Юг (EVN). Данните за планови

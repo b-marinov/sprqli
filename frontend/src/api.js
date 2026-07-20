@@ -73,3 +73,16 @@ export function getGpsPosition() {
     );
   });
 }
+
+export async function getStatus() {
+  const res = await fetch(`${BASE}/status`);
+  if (!res.ok) throw new Error(`Грешка при зареждане на статуса (${res.status})`);
+  return res.json();
+}
+
+export async function triggerScrape(provider) {
+  const res = await fetch(`${BASE}/scrape/${provider}`, { method: "POST" });
+  if (res.status === 409) throw new Error("Парсерът вече се изпълнява.");
+  if (!res.ok) throw new Error(`Грешка при стартиране (${res.status})`);
+  return res.json();
+}
