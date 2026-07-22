@@ -33,7 +33,10 @@ def test_extracts_streets_from_real_karlovo_text():
 
 
 def test_extract_dedupes_and_caps():
-    text = "; ".join(f"ул. Улица {i}" for i in range(30)) + "; ул. Улица 1"
+    # Distinct names (a trailing number would be treated as a house number and
+    # collapse them). Include a duplicate to exercise dedup.
+    names = [f"ул. Уличка{chr(1072 + i)}" for i in range(30)]
+    text = "; ".join(names) + "; " + names[0]
     streets = extract_streets(text)
     assert len(streets) == geocode.MAX_STREETS_PER_OUTAGE
     assert len(set(streets)) == len(streets)
@@ -47,6 +50,24 @@ def test_extract_handles_quoted_names_and_ranges():
     # ВиК notices quote street names and use "ул. X до ул. Y" ranges.
     text = 'ул. "Авксентий Велешки" до ул."Крали Марко"'
     assert extract_streets(text) == ["Авксентий Велешки", "Крали Марко"]
+
+
+def test_extract_strips_trailing_house_numbers():
+    # Bare house numbers (no №) polluted the name and broke geocoding
+    # ("Георги Бенковски 51 И 53" -> Nominatim miss -> whole-city blob).
+    assert extract_streets("ул. Георги Бенковски 51 и 53") == ["Георги Бенковски"]
+    assert extract_streets("ул. Георги Бенковски 27 Б и В") == ["Георги Бенковски"]
+    assert extract_streets("ул. Хан Кубрат 1") == ["Хан Кубрат"]
+    # multiple house-number variants of one street collapse to a single point
+    assert extract_streets(
+        "ул. Георги Бенковски 51 и 53; ул. Георги Бенковски 27 Б и В"
+    ) == ["Георги Бенковски"]
+
+
+def test_extract_keeps_numbers_that_belong_to_the_name():
+    # A number that is part of the street name (leading) must be kept.
+    assert extract_streets("ул. 12 Април") == ["12 Април"]
+    assert extract_streets("ул. 6-ти Септември") == ["6-ти Септември"]
 
 
 # --- geocoding with cache ----------------------------------------------------

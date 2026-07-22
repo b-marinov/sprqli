@@ -55,6 +55,28 @@ _throttle_lock = threading.Lock()
 _last_call = 0.0
 
 
+# A trailing house-number token: a number (opt. № and letter suffix like 51Б),
+# a lone entrance letter (Б/В), or the joiners и/до. Digits are allowed inside
+# street names ("12 Април"), so only a *trailing* run that contains a number is
+# stripped — bare house numbers otherwise break geocoding.
+_HOUSE_TOKEN = re.compile(r"^(?:№?\d+[А-Яа-я]?|[А-Яа-я]|и|до)$", re.IGNORECASE)
+
+
+def _strip_house_numbers(name: str) -> str:
+    tokens = name.split()
+    i = len(tokens)
+    saw_number = False
+    while i > 0 and _HOUSE_TOKEN.match(tokens[i - 1]):
+        if re.match(r"^№?\d", tokens[i - 1]):
+            saw_number = True
+        i -= 1
+    # Only strip when the trailing run is actually house numbers, and never
+    # strip the whole name away.
+    if saw_number and i > 0:
+        return " ".join(tokens[:i])
+    return name
+
+
 def extract_streets(area_text: str) -> list[str]:
     """Street names from the announced address text, deduped, title-cased,
     capped at MAX_STREETS_PER_OUTAGE."""
@@ -62,8 +84,9 @@ def extract_streets(area_text: str) -> list[str]:
     seen: set[str] = set()
     for m in _STREET_RE.finditer(area_text or ""):
         name = " ".join(w.capitalize() for w in m.group(1).split())
+        name = _strip_house_numbers(name)
         key = name.lower()
-        if key in seen:
+        if not name or key in seen:
             continue
         seen.add(key)
         streets.append(name)
